@@ -44,7 +44,7 @@ enum DebugSnapshot {
     @MainActor static func runIfRequested() {
         guard let name = UserDefaults.standard.string(forKey: "snap") else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            NSApp.windows.first { $0.isVisible }?.setContentSize(NSSize(width: 1100, height: 820))
+            NSApp.windows.first { $0.isVisible }?.setContentSize(NSSize(width: 1100, height: max(820, UserDefaults.standard.double(forKey: "snapH"))))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             guard let w = NSApp.windows.first(where: { $0.isVisible }) else { return }

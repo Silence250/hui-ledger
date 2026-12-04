@@ -35,7 +35,7 @@ struct LedgerEditView: View {
     @State private var confirmDelete = false
     @FocusState private var amountFocused: Bool
 
-    static let expenseCategories = ["其他支出", "超市购物", "餐饮", "咖啡饮料", "交通", "房租", "水电网费", "话费", "日用品", "衣服", "医疗", "学习", "娱乐", "人情往来", "还款"]
+    static let expenseCategories = ["餐饮", "超市购物", "咖啡饮料", "交通", "日用品", "一天开销", "房租", "水电网费", "话费", "保险税费", "医疗", "衣服", "网购", "家居数码", "学习", "娱乐", "人情往来", "还款", "其他支出"]
     static let incomeCategories = ["工资", "奖金", "副业", "其他收入"]
 
     private var categories: [String] {

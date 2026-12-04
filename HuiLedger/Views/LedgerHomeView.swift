@@ -182,6 +182,12 @@ private struct LedgerMonthPage: View {
                 Text("\(Fmt.month(month)) 合计")
             }
 
+            if t.mainExpense > 0 {
+                CategoryPieSection(title: "分类占比",
+                                   entries: entries.filter { $0.isExpense && $0.currency == t.main },
+                                   currency: t.main)
+            }
+
             if entries.isEmpty {
                 Section { Text("这个月没有记录").foregroundStyle(.secondary) }
             }
@@ -219,6 +225,7 @@ struct LedgerTrendView: View {
     @State private var dragBase: Int?
     @State private var openMonth: Date?
     @State private var hoverDate: Date?         // Mac 鼠标悬停的月份/年份
+    @State private var pieYear = -1             // 分类占比看哪一年：0 = 全部年份，-1 = 还没选（打开时选最近一年）
 
     private struct Point: Identifiable {
         var id: Date { date }
@@ -275,6 +282,19 @@ struct LedgerTrendView: View {
                 Text(mode == 0 ? "每月支出" : "每年支出")
             }
 
+            if mode == 1 && !expenses.isEmpty {
+                let years = yearly.filter { $0.count > 0 }.map { cal.component(.year, from: $0.date) }.reversed()
+                Section {
+                    Picker("年份", selection: $pieYear) {
+                        Text("全部年份").tag(0)
+                        ForEach(Array(years), id: \.self) { y in Text(verbatim: "\(y) 年").tag(y) }
+                    }
+                }
+                CategoryPieSection(title: pieYear == 0 ? "分类占比（全部年份）" : "\(pieYear) 年分类占比",
+                                   entries: pieYear == 0 ? expenses : expenses.filter { cal.component(.year, from: $0.date) == pieYear },
+                                   currency: currency)
+            }
+
             Section(mode == 0 ? "每月明细（点开看每天）" : "每年明细（点开看这一年的每月）") {
                 ForEach(points.filter { $0.count > 0 }.reversed()) { p in
                     Button {
@@ -300,9 +320,15 @@ struct LedgerTrendView: View {
         .navigationDestination(item: $openMonth) { m in
             LedgerMonthScreen(month: m, isHome: false)
         }
-        .onAppear { scrollToEnd(monthly) }
+        .onAppear {
+            scrollToEnd(monthly)
+            if pieYear == -1, let last = yearly.last(where: { $0.count > 0 }) { pieYear = cal.component(.year, from: last.date) }
+        }
         .onChange(of: currency) { _, _ in
             scrollToEnd(Self.monthly(all.filter { $0.isExpense && $0.currency == currency }))
+            if let last = Self.yearly(all.filter { $0.isExpense && $0.currency == currency }).last(where: { $0.count > 0 }) {
+                pieYear = Calendar.current.component(.year, from: last.date)
+            }
         }
     }
 
