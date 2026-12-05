@@ -115,6 +115,214 @@ enum DebugSeed {
         if ud.bool(forKey: "testLoanExit") { exit(0) }
     }
 
+    /// 仅调试版：-testStockImport <截图目录> 用券商截图跑一遍识别和保存，打印汇总后退出
+    @MainActor static func runStockImportTest(context: ModelContext) {
+        let ud = UserDefaults.standard
+        guard let dir = ud.string(forKey: "testStockImport") else { return }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()
+        var parsedRows: [StockScreenParser.Row] = []
+        var parsedDivs: [StockScreenParser.DividendRow] = []
+        var gotDate: Date?
+        var gotFX: Double?
+        var fxFromRows = false
+        for f in files {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + f),
+                  let got = try? OCRService.recognizeItemsWithSize(imageData: d) else { print("STOCKTEST skip \(f)"); continue }
+            let r = StockScreenParser.parse(got.items, imageSize: got.size)
+            print("STOCKTEST file \(f) lines=\(got.items.count) rows=\(r.rows.count) divs=\(r.dividends.count) date=\(String(describing: r.date)) fx=\(String(describing: r.fxRate)) divPrice=\(String(describing: r.dividendPrice))")
+            for row in r.rows {
+                print("STOCKTEST   raw \(f) \(row.code) \(row.name) \(row.market) sh=\(row.shares) px=\(row.price) \(row.currency) val=\(row.valueJPY) pnl=\(row.pnlJPY) 反推fx=\(row.currency == "USD" && row.valueJPY > 0 && row.price > 0 && row.shares > 0 ? row.valueJPY / (row.price * row.shares) : 0)")
+            }
+            if gotDate == nil { gotDate = r.date }
+            let rowFx = r.rows.filter { $0.currency == "USD" && $0.valueJPY > 0 && $0.price > 0 && $0.shares > 0 }
+                .map { $0.valueJPY / ($0.price * $0.shares) }.filter { (80...250).contains($0) }
+            if !rowFx.isEmpty {
+                if !fxFromRows { gotFX = rowFx.reduce(0, +) / Double(rowFx.count); fxFromRows = true }
+            } else if gotFX == nil, !fxFromRows, let fx = r.fxRate { gotFX = fx }
+            parsedRows += r.rows
+            parsedDivs += r.dividends
+        }
+        print("STOCKTEST files=\(files.count) rows=\(parsedRows.count) divs=\(parsedDivs.count) fx=\(String(describing: gotFX))")
+        let day = gotDate ?? Calendar.current.startOfDay(for: Date())
+        let existing = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
+        let rows = StockImportView.makeRows(parsedRows, existing: existing, snapshotDate: day)
+        print("STOCKTEST merged rows=\(rows.count)")
+        for r in rows {
+            print("STOCKTEST row \(r.code) \(r.name) \(r.market) \(r.account) sh=\(r.shares) cost=\(r.avgCost) px=\(r.price) \(r.currency)",
+                  "val=\(r.valueJPY) pnl=\(r.pnlJPY) prev=\(r.prevPrice) → 自算市值 \(Fmt.jpy(r.value(fx: gotFX ?? 160))) 盈亏 \(r.profit(fx: gotFX ?? 160))")
+        }
+        let divPrice = parsedDivs.isEmpty ? nil : 2216.0   // 和界面一样：配当页顶上的「現在値」
+        let divs = parsedDivs.map { d -> StockImportView.DivState in
+            var s = StockImportView.DivState()
+            s.recordDate = d.recordDate; s.perShare = d.perShare; s.payDate = d.payDate; s.confirmed = d.confirmed
+            let match = rows.filter { divPrice == nil || abs($0.price - (divPrice ?? 0)) < 1 }.first ?? rows.first
+            s.codeKey = match?.codeKey ?? ""
+            s.stockName = match?.name ?? "?"
+            s.shares = match?.shares ?? 0
+            return s
+        }
+        for d in divs { print("STOCKTEST div \(Fmt.fullDay(d.recordDate)) per=\(d.perShare) pay=\(String(describing: d.payDate)) confirmed=\(d.confirmed)") }
+        for round in 1...2 {
+            StockImportView.commit(context: context, rows: rows, divs: divs, snapshotDate: day, fxRate: gotFX ?? 0)
+            let all = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
+            let active = all.filter { !$0.isClosed && $0.shares > 0 }
+            let sn = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
+            let dv = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
+            print("STOCKTEST round\(round) stocks=\(all.count)(active \(active.count)) value=\(active.reduce(0) { $0 + $1.marketValueJPY })",
+                  "cost=\(active.reduce(0) { $0 + $1.costJPY }) pnl=\(active.reduce(0) { $0 + $1.profitJPY })",
+                  "today=\(active.reduce(0) { $0 + $1.dayChange }) snaps=\(sn.count) divs=\(dv.count) 到手=\(dv.reduce(0) { $0 + $1.amountJPY })")
+        }
+        // 换一天再导一次，验证曲线有两天的点、同一天重导不重复
+        if let day2 = Calendar.current.date(byAdding: .day, value: 1, to: day) {
+            StockImportView.commit(context: context, rows: rows, divs: divs, snapshotDate: day2, fxRate: gotFX ?? 0)
+            let sn = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
+            let dv = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
+            print("STOCKTEST 第二天 snaps=\(sn.count) divs=\(dv.count) lines=\(sn.map { $0.lines?.count ?? 0 })")
+        }
+        if ud.bool(forKey: "testStockExit") { exit(0) }
+    }
+
+    /// 仅调试版：-testCSV <目录> 解析目录下的券商 CSV，打印结果后按需保存并退出
+    @MainActor static func runCSVTest(context: ModelContext) {
+        let ud = UserDefaults.standard
+        guard let dir = ud.string(forKey: "testCSV") else { return }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()
+            .filter { $0.lowercased().hasSuffix(".csv") }
+        for f in files {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + f) else { print("CSVTEST skip \(f)"); continue }
+            let r = TradeCSV.parse(data: d, fileName: f)
+            print("CSVTEST \(f) kind=\(String(describing: r.kind)) divs=\(r.dividends.count) realized=\(r.realized.count) skipped=\(r.skipped) error=\(String(describing: r.error))")
+            for x in r.dividends {
+                print("CSVTEST   div \(Fmt.fullDay(x.payDate)) [\(x.market)] \(x.codeKey) \(x.name) \(x.account) \(x.kind)",
+                      "per=\(x.perShare) sh=\(x.shares) gross=\(x.grossJPY) foreign=\(x.foreignTaxJPY) tax=\(x.taxJPY) net=\(x.netJPY)")
+            }
+            for x in r.realized {
+                print("CSVTEST   rpl \(Fmt.fullDay(x.tradeDate)) [\(x.market)] \(x.codeKey) \(x.name) \(x.isSell ? "S" : "B")",
+                      "q=\(x.quantity) px=\(x.priceNative) \(x.currency) amt=\(x.amountJPY) cost=\(x.costJPY) profit=\(x.profitJPY) fx=\(Int(x.fxRate))")
+            }
+            if ud.bool(forKey: "testCSVSave") {
+                for x in r.dividends {
+                    let y = Dividend(codeKey: x.codeKey, name: x.name, recordDate: x.payDate, perShare: x.perShare, shares: x.shares)
+                    y.kind = x.kind; y.account = x.account; y.currency = x.currency
+                    y.amountJPY = x.amountJPY; y.grossJPY = x.grossJPY; y.foreignTaxJPY = x.foreignTaxJPY
+                    y.taxJPY = x.taxJPY; y.netJPY = x.netJPY; y.payDate = x.payDate; y.status = 2
+                    y.recordDateKnown = false; y.source = "csv"
+                    context.insert(y)
+                }
+                for x in r.realized {
+                    let m = RealizedPL(tradeDate: x.tradeDate, code: x.code, name: x.name, market: x.market,
+                                       side: x.isSell ? 1 : 0, quantity: x.quantity, profitJPY: x.profitJPY)
+                    m.settleDate = x.settleDate; m.account = x.account; m.priceNative = x.priceNative
+                    m.currency = x.currency; m.amountJPY = x.amountJPY; m.costJPY = x.costJPY
+                    m.fxRate = x.fxRate; m.codeKey = x.codeKey; m.source = "csv"
+                    context.insert(m)
+                }
+                try? context.save()
+            }
+        }
+        if ud.bool(forKey: "testCSVSave") {
+            let dv = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
+            let rl = (try? context.fetch(FetchDescriptor<RealizedPL>())) ?? []
+            let sells = rl.filter(\.isSell)
+            print("CSVTEST 保存后 divs=\(dv.count) 到手=\(Fmt.jpy(dv.reduce(0) { $0 + $1.netJPY })) 税前=\(Fmt.jpy(dv.reduce(0) { $0 + $1.amountJPY }))")
+            print("CSVTEST 保存后 realized=\(rl.count) 卖出\(sells.count)笔 卖出额=\(Fmt.jpy(sells.reduce(0) { $0 + $1.amountJPY })) 已实现=\(Fmt.signedYen(sells.reduce(0) { $0 + $1.profitJPY }))")
+        }
+        if ud.bool(forKey: "testCSVExit") { exit(0) }
+    }
+
+    /// 仅调试版：-testShot <目录> 用截图测「実現損益」和「个股配当信息」两个解析器
+    @MainActor static func runShotTest(context: ModelContext) {
+        let ud = UserDefaults.standard
+        guard let dir = ud.string(forKey: "testShot") else { return }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()
+            .filter { $0.lowercased().hasSuffix(".png") || $0.lowercased().hasSuffix(".jpg") }
+        let stocks = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
+        var plans: [(code: String, name: String, perYear: Double, times: Int, record: Date, pay: Date, known: Bool, shares: Double)] = []
+        var trades: [RealizedScreenParser.Row] = []
+
+        for f in files {
+            guard let d = FileManager.default.contents(atPath: dir + "/" + f),
+                  let got = try? OCRService.recognizeItemsWithSize(imageData: d) else { print("SHOTTEST skip \(f)"); continue }
+
+            let info = DividendInfoParser.parse(got.items, imageSize: got.size)
+            print("SHOTTEST \(f) 配当信息=\(info.isDividendInfoPage) code=\(info.code) name=\(info.name) 现价=\(info.price) 年間=\(info.perYear)",
+                  "配当落日=\(info.exDate.map { Fmt.fullDay($0) } ?? "-") 入金予定日=\(info.lastPayDate.map { Fmt.fullDay($0) } ?? "-")")
+            if info.isDividendInfoPage {
+                let stock = stocks.first { $0.code == info.code }
+                // 年回数：同股票历史里同一年最多几条，没有就 2
+                let mine = ((try? context.fetch(FetchDescriptor<Dividend>())) ?? []).filter { $0.codeKey == (stock?.codeKey ?? info.code) }
+                var perYear = [Int: Int]()
+                for x in mine { perYear[Calendar.current.component(.year, from: x.recordDate), default: 0] += 1 }
+                let times = mine.isEmpty ? 2 : max(1, min(4, perYear.values.max() ?? 1))
+                var record = info.exDate.map { Calendar.current.date(byAdding: .day, value: 1, to: $0) ?? $0 } ?? Date()
+                var pay = Date()
+                var known = false
+                if let last = info.lastPayDate, last > Date() { pay = last; known = true }
+                else { pay = DividendPlan.estimate(recordDate: record, codeKey: stock?.codeKey ?? info.code, all: mine) }
+                if info.exDate == nil { record = Date() }
+                plans.append((stock?.codeKey ?? info.code, stock?.name ?? info.name, info.perYear, times,
+                              record, pay, known, stock?.shares ?? 0))
+            }
+
+            let real = RealizedScreenParser.parse(got.items, imageSize: got.size)
+            if !real.rows.isEmpty {
+                print("SHOTTEST \(f) 実現損益 合计=\(real.total.map { String($0) } ?? "-") 日期=\(real.date.map { Fmt.fullDay($0) } ?? "-") 行数=\(real.rows.count)")
+                trades += real.rows
+            }
+        }
+
+        for p in plans {
+            let per = p.times > 0 ? p.perYear / Double(p.times) : p.perYear
+            print("SHOTTEST 推算 \(p.code) \(p.name) 年間\(p.perYear)÷\(p.times)回=每株\(per)",
+                  "権利\(Fmt.fullDay(p.record)) 入金\(Fmt.fullDay(p.pay))\(p.known ? "(页面给的)" : "(推算)")",
+                  "股数\(p.shares) 税前\(Fmt.jpy(per * p.shares)) 税后\(Fmt.jpy(per * p.shares * 0.79685))")
+        }
+        if !trades.isEmpty {
+            print("SHOTTEST 成交 \(trades.count) 笔 合计=\(Fmt.signedYen(trades.reduce(0) { $0 + $1.profitJPY }))")
+            for x in trades {
+                print("SHOTTEST   \(x.code) \(x.name) \(x.isSell ? "卖" : "买") 数量\(x.quantity) 单价\(x.price) 损益\(x.profitJPY)")
+            }
+        }
+
+        if ud.bool(forKey: "testShotSave") {
+            for p in plans {
+                let per = p.times > 0 ? p.perYear / Double(p.times) : p.perYear
+                let x = Dividend(codeKey: p.code, name: p.name, recordDate: p.record, perShare: per, shares: p.shares)
+                x.payDate = p.known ? p.pay : .distantPast
+                x.status = 0
+                x.needsReview = true
+                x.source = "shot"
+                x.perYearJPY = p.perYear
+                context.insert(x)
+            }
+            let day = Calendar.current.startOfDay(for: Date())
+            for t in trades {
+                let m = RealizedPL(tradeDate: day, code: t.code, name: t.name, market: "JP",
+                                   side: t.isSell ? 1 : 0, quantity: t.quantity, profitJPY: t.profitJPY)
+                m.priceNative = t.price; m.currency = "JPY"
+                m.amountJPY = t.quantity * t.price; m.costJPY = t.quantity * t.price - t.profitJPY
+                m.codeKey = t.code; m.source = "shot"
+                context.insert(m)
+            }
+            try? context.save()
+            let dv = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
+            let rl = (try? context.fetch(FetchDescriptor<RealizedPL>())) ?? []
+            print("SHOTTEST 保存后 divs=\(dv.count) 未确认=\(dv.filter(\.needsReview).count) 到手=\(Fmt.jpy(dv.reduce(0) { $0 + $1.netJPY }))")
+            print("SHOTTEST 保存后 realized=\(rl.count) 合计=\(Fmt.signedYen(rl.filter(\.isSell).reduce(0) { $0 + $1.profitJPY }))")
+            // 模拟用户点「确认」
+            if ud.bool(forKey: "testConfirm") {
+                for x in dv where x.needsReview {
+                    x.needsReview = false
+                    x.status = x.payDateKnown && x.payDate <= Date() ? 2 : 1
+                    print("SHOTTEST 确认后 \(x.name) 状态=\(x.statusTitle) 入金日=\(DividendPlan.payDate(x, all: dv).formatted(date: .numeric, time: .omitted))")
+                }
+                try? context.save()
+                print("SHOTTEST 确认后 未确认=\(dv.filter(\.needsReview).count)")
+            }
+        }
+        if ud.bool(forKey: "testShotExit") { exit(0) }
+    }
+
     /// 仅调试版：先息后本 + 房贷两种借款的汇总 + 界面截图数据
     @MainActor static func runLoanCheckTest(context: ModelContext) {
         let ud = UserDefaults.standard

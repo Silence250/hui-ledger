@@ -1,6 +1,72 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    " 円": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 円"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 円"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " JPY"
+          }
+        }
+      }
+    },
+    " 年": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 年"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " 年"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " yr"
+          }
+        }
+      }
+    },
+    "%@ · 税后 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 税后 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@・税引後 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ after tax"
+          }
+        }
+      }
+    },
     "%@ – %@": {
       "localizations": {
         "zh-Hans": {
@@ -41,6 +107,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ by category"
+          }
+        }
+      }
+    },
+    "%@ 口": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 口"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 口"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ units"
           }
         }
       }
@@ -111,6 +199,72 @@
         }
       }
     },
+    "%@ 成交": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 成交"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ の取引"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ trades"
+          }
+        }
+      }
+    },
+    "%@ 的配当": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的配当"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ の配当"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dividends"
+          }
+        }
+      }
+    },
+    "%@ 股": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 股"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 株"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sh"
+          }
+        }
+      }
+    },
     "%@ 要还 %@": {
       "localizations": {
         "zh-Hans": {
@@ -177,6 +331,28 @@
         }
       }
     },
+    "%@（预计已过）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（预计已过）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（予想日を過ぎています）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (expected date passed)"
+          }
+        }
+      }
+    },
     "%lld 个月有支出": {
       "localizations": {
         "zh-Hans": {
@@ -195,6 +371,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld months with spending"
+          }
+        }
+      }
+    },
+    "%lld 只": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 只"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 銘柄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld holdings"
+          }
+        }
+      }
+    },
+    "%lld 只 · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 只 · %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 銘柄・%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld holdings · %@"
+          }
+        }
+      }
+    },
+    "%lld 只在亏": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 只在亏"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含み損 %lld 銘柄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in the red"
+          }
+        }
+      }
+    },
+    "%lld 只在赚": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 只在赚"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "含み益 %lld 銘柄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in the black"
           }
         }
       }
@@ -475,6 +739,28 @@
         }
       }
     },
+    "1 个月": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个月"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1か月"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1M"
+          }
+        }
+      }
+    },
     "1 元 =": {
       "localizations": {
         "zh-Hans": {
@@ -493,6 +779,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 CNY ="
+          }
+        }
+      }
+    },
+    "1 年": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 年"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1年"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1Y"
           }
         }
       }
@@ -541,6 +849,28 @@
         }
       }
     },
+    "3 个月": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 个月"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3か月"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3M"
+          }
+        }
+      }
+    },
     "30天": {
       "localizations": {
         "zh-Hans": {
@@ -559,6 +889,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "30 days"
+          }
+        }
+      }
+    },
+    "6 个月": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 个月"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6か月"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6M"
           }
         }
       }
@@ -669,6 +1021,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open the CSV in Excel or Numbers. It can't be used to restore data."
+          }
+        }
+      }
+    },
+    "CSV 里只有入金日，没有権利確定日；入库后显示为「入金 X」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV 里只有入金日，没有権利確定日；入库后显示为「入金 X」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSVには入金日しかなく、権利確定日はありません。取り込むと「入金 X」と表示されます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CSV only has the payment date, not the record date, so it will show as \"paid X\"."
           }
         }
       }
@@ -805,6 +1179,28 @@
         }
       }
     },
+    "「入金日」那格是「-」的是还没发的（予想配当）。金额按「每株 × 现在持有股数」算，股数变了要自己改。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「入金日」那格是「-」的是还没发的（予想配当）。金额按「每株 × 现在持有股数」算，股数变了要自己改。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「入金日」が「-」のものはまだ支払われていない予想配当です。金額は「1株あたり × 現在の保有株数」で計算します。株数が変わったら手で直してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rows with \"-\" in the pay-date column are expected dividends not yet paid. Amount = per share × current shares; update it yourself if your share count changes."
+          }
+        }
+      }
+    },
     "「还欠多少」以平台显示的为准，保存后会记下今天的日期；以后再截一张更新就行。": {
       "localizations": {
         "zh-Hans": {
@@ -871,6 +1267,28 @@
         }
       }
     },
+    "一年 %lld 回": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一年 %lld 回"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年 %lld 回"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld× a year"
+          }
+        }
+      }
+    },
     "上次同步": {
       "localizations": {
         "zh-Hans": {
@@ -933,6 +1351,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next payments total"
+          }
+        }
+      }
+    },
+    "下次入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下次入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次回入金"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next payout"
           }
         }
       }
@@ -1113,6 +1553,50 @@
         }
       }
     },
+    "买入": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "买入"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "買付"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buy"
+          }
+        }
+      }
+    },
+    "亏损合计": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亏损合计"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "損失合計"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total loss"
+          }
+        }
+      }
+    },
     "交通": {
       "localizations": {
         "zh-Hans": {
@@ -1267,6 +1751,28 @@
         }
       }
     },
+    "今年 %@（税后约 %@）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今年 %@（税后约 %@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今年 %@（税引後 約 %@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This year %@ (≈%@ after tax)"
+          }
+        }
+      }
+    },
     "今年平均兑换汇率": {
       "localizations": {
         "zh-Hans": {
@@ -1285,6 +1791,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your avg rate this year"
+          }
+        }
+      }
+    },
+    "今年配当": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今年配当"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今年の配当"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividends this year"
+          }
+        }
+      }
+    },
+    "今日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本日"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
+    "今日 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本日 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today %@"
+          }
+        }
+      }
+    },
+    "从个股截图推算下次入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从个股截图推算下次入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "銘柄のスクショから次回入金を推定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate next payout from stock screenshot"
+          }
+        }
+      }
+    },
+    "从个股截图推算配当": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从个股截图推算配当"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "銘柄のスクショから配当を推定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate dividend from stock screenshot"
           }
         }
       }
@@ -1333,6 +1949,28 @@
         }
       }
     },
+    "从截图导入": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从截图导入"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクショから取り込み"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported from screenshots"
+          }
+        }
+      }
+    },
     "从文件选择": {
       "localizations": {
         "zh-Hans": {
@@ -1351,6 +1989,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose from Files"
+          }
+        }
+      }
+    },
+    "从相册选择「実現損益」截图": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从相册选择「実現損益」截图"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真から「実現損益」のスクショを選ぶ"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick realized P/L screenshots"
+          }
+        }
+      }
+    },
+    "从相册选择个股截图（可一次选很多张）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从相册选择个股截图（可一次选很多张）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真から銘柄のスクショを選ぶ（複数可）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick stock screenshots (several at once)"
           }
         }
       }
@@ -1417,6 +2099,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "JPY paid (total)"
+          }
+        }
+      }
+    },
+    "代码": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コード"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
           }
         }
       }
@@ -1795,6 +2499,94 @@
         }
       }
     },
+    "修改入金日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改入金日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日を変更"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change pay date"
+          }
+        }
+      }
+    },
+    "修改持仓": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改持仓"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有を編集"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit holding"
+          }
+        }
+      }
+    },
+    "修改这一行": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改这一行"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この行を編集"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit this row"
+          }
+        }
+      }
+    },
+    "修改配当": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改配当"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当を編集"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit dividend"
+          }
+        }
+      }
+    },
     "借 %@": {
       "localizations": {
         "zh-Hans": {
@@ -2103,6 +2895,28 @@
         }
       }
     },
+    "先按 %@ 估算": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先按 %@ 估算"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ で仮置き"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "estimated %@"
+          }
+        }
+      }
+    },
     "兑换": {
       "localizations": {
         "zh-Hans": {
@@ -2269,6 +3083,72 @@
         }
       }
     },
+    "入金 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid %@"
+          }
+        }
+      }
+    },
+    "入金日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay date"
+          }
+        }
+      }
+    },
+    "入金日还不知道的，按这只股票以前「権利確定日 → 入金日」隔的天数推算；一次都没入过就按 3 个月估。实际到账后点一下可以改。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日还不知道的，按这只股票以前「権利確定日 → 入金日」隔的天数推算；一次都没入过就按 3 个月估。实际到账后点一下可以改。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日が分からない分は、この銘柄のこれまでの「権利確定日 → 入金日」の日数から推定します。一度も入金がない場合は約3か月後で仮置きします。実際に入金されたらタップして直せます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For dividends with no pay date, the gap between record date and pay date from this stock's history is used; with no history it assumes about 3 months. Tap once it actually arrives to correct it."
+          }
+        }
+      }
+    },
     "全年平均汇率（1 元 =）": {
       "localizations": {
         "zh-Hans": {
@@ -2309,6 +3189,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Year's spending"
+          }
+        }
+      }
+    },
+    "全部": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
           }
         }
       }
@@ -2863,6 +3765,28 @@
         }
       }
     },
+    "删除这只股票": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这只股票"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この銘柄を削除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this stock"
+          }
+        }
+      }
+    },
     "删除这笔借款": {
       "localizations": {
         "zh-Hans": {
@@ -3061,6 +3985,28 @@
         }
       }
     },
+    "到手": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到手"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手取り"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After tax"
+          }
+        }
+      }
+    },
     "刷新失败": {
       "localizations": {
         "zh-Hans": {
@@ -3079,6 +4025,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Refresh failed"
+          }
+        }
+      }
+    },
+    "券商给了市值和盈亏就填这两项，没给就留 0，按「数量 × 现价 × 汇率」自己算。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "券商给了市值和盈亏就填这两项，没给就留 0，按「数量 × 现价 × 汇率」自己算。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "証券会社が評価額と損益を出していればその2つを入れてください。なければ 0 のままで「数量 × 現在値 × 為替」から計算します。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If your broker shows market value and P/L, fill those two. Otherwise leave 0 and it is computed as qty × price × FX."
           }
         }
       }
@@ -3281,6 +4249,50 @@
         }
       }
     },
+    "卖出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卖出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "売却"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sell"
+          }
+        }
+      }
+    },
+    "卖出额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卖出额"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "売却額"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sold"
+          }
+        }
+      }
+    },
     "参考汇率来自欧洲央行（每个工作日更新一次），数字越小越划算。Revolut 实际给你的汇率会比它略高一点。助理只是帮你看数据、做提醒，没法预测汇率。": {
       "localizations": {
         "zh-Hans": {
@@ -3391,6 +4403,28 @@
         }
       }
     },
+    "口座": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "口座"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "口座"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        }
+      }
+    },
     "另 %@": {
       "localizations": {
         "zh-Hans": {
@@ -3431,6 +4465,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Only this one"
+          }
+        }
+      }
+    },
+    "只有一天的数据": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有一天的数据"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データが1日分しかありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only one day of data"
           }
         }
       }
@@ -3677,6 +4733,28 @@
         }
       }
     },
+    "和券商页面核对一下数量、成本、现价。识别错了就点那一行改。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "和券商页面核对一下数量、成本、现价。识别错了就点那一行改。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "証券会社の画面と数量・取得単価・現在値を照合してください。認識が違う行はタップして直せます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check quantity, cost and price against your broker page. If one is off, tap that row to fix it."
+          }
+        }
+      }
+    },
     "咖啡饮料": {
       "localizations": {
         "zh-Hans": {
@@ -3827,6 +4905,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld active borrowings total %@; lender shows %@ remaining"
+          }
+        }
+      }
+    },
+    "基准价": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基准价"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基準価額"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NAV"
+          }
+        }
+      }
+    },
+    "基金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "投資信託"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fund"
           }
         }
       }
@@ -3985,6 +5107,28 @@
         }
       }
     },
+    "存到哪一天": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存到哪一天"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いつの分として保存"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as of"
+          }
+        }
+      }
+    },
     "学习": {
       "localizations": {
         "zh-Hans": {
@@ -4095,6 +5239,28 @@
         }
       }
     },
+    "导入 CSV": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 CSV"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSVを読み込む"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import CSV"
+          }
+        }
+      }
+    },
     "导入借款截图": {
       "localizations": {
         "zh-Hans": {
@@ -4117,6 +5283,28 @@
         }
       }
     },
+    "导入券商 CSV": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入券商 CSV"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "証券会社のCSVを読み込む"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import broker CSV"
+          }
+        }
+      }
+    },
     "导入截图": {
       "localizations": {
         "zh-Hans": {
@@ -4135,6 +5323,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import screenshots"
+          }
+        }
+      }
+    },
+    "导入持仓截图": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入持仓截图"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有銘柄のスクショを読み込む"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import holdings screenshot"
+          }
+        }
+      }
+    },
+    "导入收益截图": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入收益截图"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益のスクショを読み込む"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import realized P/L screenshot"
           }
         }
       }
@@ -4227,6 +5459,28 @@
         }
       }
     },
+    "就是今天": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就是今天"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日です"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "today"
+          }
+        }
+      }
+    },
     "局域网同步": {
       "localizations": {
         "zh-Hans": {
@@ -4289,6 +5543,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Interest paid"
+          }
+        }
+      }
+    },
+    "已入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金済"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid"
           }
         }
       }
@@ -4381,6 +5657,116 @@
         }
       }
     },
+    "已实现损益": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已实现损益"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realized P/L"
+          }
+        }
+      }
+    },
+    "已实现损益 %lld 条": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已实现损益 %lld 条"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trades"
+          }
+        }
+      }
+    },
+    "已实现损益（国内股票）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已实现损益（国内股票）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益（国内株式）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realized P/L (Japanese stocks)"
+          }
+        }
+      }
+    },
+    "已实现损益（基金）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已实现损益（基金）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益（投資信託）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realized P/L (funds)"
+          }
+        }
+      }
+    },
+    "已实现损益（美股）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已实现损益（美股）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益（米国株式）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realized P/L (US stocks)"
+          }
+        }
+      }
+    },
     "已导入过": {
       "localizations": {
         "zh-Hans": {
@@ -4399,6 +5785,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already imported"
+          }
+        }
+      }
+    },
+    "已确定": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确定"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed"
+          }
+        }
+      }
+    },
+    "已经卖了": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经卖了"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "売却済"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sold"
           }
         }
       }
@@ -4579,6 +6009,138 @@
         }
       }
     },
+    "市值": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市值"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評価額"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value"
+          }
+        }
+      }
+    },
+    "市值 / 成本": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市值 / 成本"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評価額 / 取得額"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value / Cost"
+          }
+        }
+      }
+    },
+    "市值变化": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市值变化"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評価額の推移"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value"
+          }
+        }
+      }
+    },
+    "市值留 0 就按「数量 × 现价」自己算。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市值留 0 就按「数量 × 现价」自己算。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評価額を 0 にすると「数量 × 現在値」で自動計算します。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave value at 0 to compute it as qty × price."
+          }
+        }
+      }
+    },
+    "市值（円）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市值（円）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "評価額（円）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value (JPY)"
+          }
+        }
+      }
+    },
+    "市场": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市场"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市場"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Market"
+          }
+        }
+      }
+    },
     "带上本金和利息，才知道一共付了多少利息。": {
       "localizations": {
         "zh-Hans": {
@@ -4663,6 +6225,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Avg %@"
+          }
+        }
+      }
+    },
+    "平均成本": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均成本"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均取得単価"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avg cost"
           }
         }
       }
@@ -4821,6 +6405,50 @@
         }
       }
     },
+    "年間 %@ 円 ÷ %lld 回 = 每株 %@ 円": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年間 %@ 円 ÷ %lld 回 = 每株 %@ 円"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年間 %@ 円 ÷ %lld 回 = 1株 %@ 円"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ yen/year ÷ %lld = %@ per share"
+          }
+        }
+      }
+    },
+    "库里还没有这只股票的数量，先导入持仓截图；或者之后在配当里手动改金额。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "库里还没有这只股票的数量，先导入持仓截图；或者之后在配当里手动改金额。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この銘柄の保有株数がまだありません。先に保有銘柄のスクショを読み込むか、あとで配当で金額を手で修正してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No share count for this stock yet. Import a holdings screenshot first, or adjust the amount in the dividend list later."
+          }
+        }
+      }
+    },
     "当前利息": {
       "localizations": {
         "zh-Hans": {
@@ -4843,6 +6471,28 @@
         }
       }
     },
+    "当日涨跌": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当日涨跌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前日比"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        }
+      }
+    },
     "录入前已还": {
       "localizations": {
         "zh-Hans": {
@@ -4861,6 +6511,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Repaid before tracking"
+          }
+        }
+      }
+    },
+    "待确认": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待确认"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To confirm"
           }
         }
       }
@@ -4931,6 +6603,28 @@
         }
       }
     },
+    "总资产": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总资产"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "総資産"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total assets"
+          }
+        }
+      }
+    },
     "恢复完成：新增或更新了 %lld 条记录": {
       "localizations": {
         "zh-Hans": {
@@ -4949,6 +6643,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restored: %lld records added or updated"
+          }
+        }
+      }
+    },
+    "成交 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成交 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取引 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld trades"
+          }
+        }
+      }
+    },
+    "成交日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成交日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "約定日"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trade date"
+          }
+        }
+      }
+    },
+    "成本 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成本 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取得額 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost %@"
+          }
+        }
+      }
+    },
+    "成本 %@%@ / 现价 %@%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成本 %@%@ / 现价 %@%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取得単価 %@%@ / 現在値 %@%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost %@%@ / Price %@%@"
+          }
+        }
+      }
+    },
+    "截图上看不出日期，默认用今天。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图上看不出日期，默认用今天。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクショから日付が分からないので、今日として保存します。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No date readable in the screenshot; using today."
           }
         }
       }
@@ -5041,6 +6845,28 @@
         }
       }
     },
+    "手动加一笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动加一笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手で1件追加"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add manually"
+          }
+        }
+      }
+    },
     "手动添加": {
       "localizations": {
         "zh-Hans": {
@@ -5059,6 +6885,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add manually"
+          }
+        }
+      }
+    },
+    "手机：个股页面「市況情報」那一栏（有配当・配当落日・入金予定日）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机：个股页面「市況情報」那一栏（有配当・配当落日・入金予定日）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマホ：銘柄ページの「市況情報」欄（配当・配当落日・入金予定日があるところ）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone: the stock page's market info section (with dividend, ex-dividend date, payout date)."
           }
         }
       }
@@ -5147,6 +6995,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "Select your Revolut transfer screenshots at once to read amounts and rates automatically"
+          }
+        }
+      }
+    },
+    "把券商 App 的持仓截图（手机或电脑版都行）导入进来，\n我会认出每只股票的数量、成本价、现价和盈亏，\n以后每天截一张，就能看总额和曲线的变化。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把券商 App 的持仓截图（手机或电脑版都行）导入进来，\n我会认出每只股票的数量、成本价、现价和盈亏，\n以后每天截一张，就能看总额和曲线的变化。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "証券アプリの保有画面のスクショ（スマホ版・PC版どちらでも）を取り込むと、\n銘柄ごとの数量・取得単価・現在値・損益を読み取ります。\n毎日1枚撮って取り込めば、総額と推移グラフが見られます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a screenshot of your broker's holdings page (phone or desktop).\nIt reads each stock's quantity, cost, price and P/L.\nTake one a day and you'll get the total and the trend chart."
+          }
+        }
+      }
+    },
+    "把手机关户页面「実現損益」那一栏截图（能看到名称、买卖、损益、数量、单价就行），可一次选多张。识别在本机完成，截图不会上传。同一批再导入不会重复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把手机关户页面「実現損益」那一栏截图（能看到名称、买卖、损益、数量、单价就行），可一次选多张。识别在本机完成，截图不会上传。同一批再导入不会重复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマホの「実現損益」欄をスクショしてください（銘柄名・売買・損益・数量・単価が見えればOK）。複数枚を一度に選べます。読み取りはこの端末内で行い、スクショは送信しません。同じデータを再度読み込んでも重複しません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot the realized P/L list on your phone (name, buy/sell, profit, quantity and price must be visible). You can pick several at once. Recognition happens on this device; screenshots are never uploaded. Re-importing the same data won't duplicate."
+          }
+        }
+      }
+    },
+    "持仓": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持仓"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有銘柄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holdings"
+          }
+        }
+      }
+    },
+    "持仓 %lld 只": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持仓 %lld 只"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有 %lld 銘柄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld holdings"
+          }
+        }
+      }
+    },
+    "持仓总额": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持仓总额"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有総額"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total value"
+          }
+        }
+      }
+    },
+    "持有": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持有"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holding"
+          }
+        }
+      }
+    },
+    "持有数量": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持有数量"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有数量"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantity"
+          }
+        }
+      }
+    },
+    "持有股数": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持有股数"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有株数"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shares"
           }
         }
       }
@@ -5257,6 +7281,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "By loan"
+          }
+        }
+      }
+    },
+    "按市场": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按市场"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市場別"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By market"
           }
         }
       }
@@ -5459,6 +7505,28 @@
         }
       }
     },
+    "接下来入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接下来入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今後入金予定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming payouts"
+          }
+        }
+      }
+    },
     "接下来每月要还": {
       "localizations": {
         "zh-Hans": {
@@ -5477,6 +7545,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coming months"
+          }
+        }
+      }
+    },
+    "推算下次入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推算下次入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次回入金の推定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate next payout"
+          }
+        }
+      }
+    },
+    "推算的配当 %lld 条": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推算的配当 %lld 条"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推定した配当 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld estimated dividends"
+          }
+        }
+      }
+    },
+    "推算配当": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推算配当"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当推定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimate"
           }
         }
       }
@@ -5679,6 +7813,50 @@
         }
       }
     },
+    "支持：电脑版「保有商品詳細」、手机版国内股/外貨持仓页、配当・優待页（予想配当 + 確定配当）。识别在本机完成，截图不会上传。同一张截图再导入不会重复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持：电脑版「保有商品詳細」、手机版国内股/外貨持仓页、配当・優待页（予想配当 + 確定配当）。识别在本机完成，截图不会上传。同一张截图再导入不会重复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応：PC版「保有商品詳細」、スマホ版の国内株・外国株の保有画面、配当・優待ページ（予想配当＋確定配当）。認識は端末内で行い、スクショは送信しません。同じスクショを再度取り込んでも重複しません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports: desktop holdings-detail pages, phone domestic/foreign holdings screens, and dividend pages (expected + confirmed). Recognition runs on-device; screenshots are never uploaded. Re-importing the same screenshot won't duplicate."
+          }
+        }
+      }
+    },
+    "支持：配当金・分配金・優待金一覧、実現損益（国内株式 / 投資信託 / 米国株式）。可以一次选多个文件。识别在本机完成，文件不会上传。同一批数据再导入不会重复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持：配当金・分配金・優待金一覧、実現損益（国内株式 / 投資信託 / 米国株式）。可以一次选多个文件。识别在本机完成，文件不会上传。同一批数据再导入不会重复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応：配当金・分配金・優待金一覧、実現損益（国内株式 / 投資信託 / 米国株式）。複数ファイルを一度に選べます。読み取りはこの端末内で行い、ファイルは送信しません。同じデータを再度読み込んでも重複しません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supports: dividend list, and realized P/L (Japanese stocks / funds / US stocks). You can pick several files at once. Parsing happens on this device; files are never uploaded. Re-importing the same data won't duplicate it."
+          }
+        }
+      }
+    },
     "收入": {
       "localizations": {
         "zh-Hans": {
@@ -5719,6 +7897,138 @@
           "stringUnit": {
             "state": "translated",
             "value": "Received invalid data"
+          }
+        }
+      }
+    },
+    "收益合计": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收益合计"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利益合計"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total gain"
+          }
+        }
+      }
+    },
+    "收益截图": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收益截图"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益のスクショ"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P/L shot"
+          }
+        }
+      }
+    },
+    "收益记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收益记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Realized P/L"
+          }
+        }
+      }
+    },
+    "改回预计": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改回预计"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予想に戻す"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark expected"
+          }
+        }
+      }
+    },
+    "数据日期": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据日期"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データ日付"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As of"
+          }
+        }
+      }
+    },
+    "数量 / 价格": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量 / 价格"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量 / 価格"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qty / Price"
           }
         }
       }
@@ -5965,6 +8275,28 @@
         }
       }
     },
+    "日股": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日股"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "国内株式"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese"
+          }
+        }
+      }
+    },
     "时间": {
       "localizations": {
         "zh-Hans": {
@@ -6185,6 +8517,28 @@
         }
       }
     },
+    "有 %lld 行没导入：NISA 定投里的美股配当被再投资了、没有现金入账；或是合计行。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有 %lld 行没导入：NISA 定投里的美股配当被再投资了、没有现金入账；或是合计行。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 行は取り込みません：NISAつみたての米国株配当が再投資され現金の入金がないもの、または合計行です。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld rows skipped: US dividends reinvested inside NISA (no cash received), or total rows."
+          }
+        }
+      }
+    },
     "有还款计划的按计划金额，其他按「每月大约还」估算。": {
       "localizations": {
         "zh-Hans": {
@@ -6247,6 +8601,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Periods"
+          }
+        }
+      }
+    },
+    "未入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未入金"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not paid"
+          }
+        }
+      }
+    },
+    "未指定": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未指定"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未指定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unspecified"
+          }
+        }
+      }
+    },
+    "未确认": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未确认"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unconfirmed"
           }
         }
       }
@@ -6383,6 +8803,72 @@
         }
       }
     },
+    "标记入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金済にする"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark paid"
+          }
+        }
+      }
+    },
+    "标记已入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记已入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金済にする"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as paid"
+          }
+        }
+      }
+    },
+    "标记已确定": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标记已确定"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確定にする"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark confirmed"
+          }
+        }
+      }
+    },
     "概览": {
       "localizations": {
         "zh-Hans": {
@@ -6401,6 +8887,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Overview"
+          }
+        }
+      }
+    },
+    "権利 %@ · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権利 %@ · %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権利 %@・%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record %@ · %@"
+          }
+        }
+      }
+    },
+    "権利 %@ · 入金 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権利 %@ · 入金 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権利 %@ · 入金 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record %@ · Pay %@"
+          }
+        }
+      }
+    },
+    "権利確定日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権利確定日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権利確定日"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record date"
           }
         }
       }
@@ -6489,6 +9041,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Looking for the device showing the code…"
+          }
+        }
+      }
+    },
+    "每天导入一次截图，这里就会出现总资产 / 盈亏的曲线。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天导入一次截图，这里就会出现总资产 / 盈亏的曲线。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎日1回スクショを取り込むと、ここに総資産・損益のグラフが出ます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import a screenshot once a day and the total / P&L chart appears here."
+          }
+        }
+      }
+    },
+    "每天导入一次，同一天再导入会覆盖那一天，用来画每天的曲线。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天导入一次，同一天再导入会覆盖那一天，用来画每天的曲线。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1日1回取り込んでください。同じ日に再度取り込むとその日の分は上書きされ、毎日のグラフになります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import once a day. Importing again on the same day overwrites that day, which is what the daily chart uses."
           }
         }
       }
@@ -6801,6 +9397,72 @@
         }
       }
     },
+    "每株 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每株 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1株あたり %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ per share"
+          }
+        }
+      }
+    },
+    "每株 %@ 円 × %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每株 %@ 円 × %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1株 %@ 円 × %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ JPY/sh × %@"
+          }
+        }
+      }
+    },
+    "每株配当（円）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每株配当（円）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1株あたり配当（円）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividend/share (JPY)"
+          }
+        }
+      }
+    },
     "比你今年的平均兑换汇率 %@ 好 %@%%": {
       "localizations": {
         "zh-Hans": {
@@ -6977,6 +9639,28 @@
         }
       }
     },
+    "汇率（1 美元 = 円）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "汇率（1 美元 = 円）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為替（1 USD = 円）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "FX (1 USD = JPY)"
+          }
+        }
+      }
+    },
     "汇账本": {
       "localizations": {
         "zh-Hans": {
@@ -7039,6 +9723,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "HuiLedger-export"
+          }
+        }
+      }
+    },
+    "没找到表头（第一行应该是「受取日…」或「約定日…」）。确认选的是券商的 CSV，不是 Excel 另存的。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没找到表头（第一行应该是「受取日…」或「約定日…」）。确认选的是券商的 CSV，不是 Excel 另存的。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見出し行が見つかりません（1行目が「受取日…」または「約定日…」のはずです）。Excelで保存し直したファイルではないか確認してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No header row found (the first row should start with a date column). Make sure it's the broker's CSV, not one re-saved by Excel."
           }
         }
       }
@@ -7149,6 +9855,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "No exchange found. Make sure these are Revolut transfer screenshots"
+          }
+        }
+      }
+    },
+    "没认出这个 CSV 的格式。支持的三种：配当金明细、已实现损益（国内株式 / 投資信託 / 米国株式）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没认出这个 CSV 的格式。支持的三种：配当金明细、已实现损益（国内株式 / 投資信託 / 米国株式）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このCSVの形式を判別できません。対応しているのは配当金明細と実現損益（国内株式 / 投資信託 / 米国株式）です。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unrecognized CSV format. Supported: dividend list, realized P/L (Japanese stocks / funds / US stocks)."
           }
         }
       }
@@ -7373,6 +10101,50 @@
         }
       }
     },
+    "状态": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状態"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        }
+      }
+    },
+    "现价": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现价"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在値"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price"
+          }
+        }
+      }
+    },
     "现在 1 元 = %@ 日元，已经达到你设的 %@，可以去 Revolut 换了": {
       "localizations": {
         "zh-Hans": {
@@ -7549,6 +10321,50 @@
         }
       }
     },
+    "电脑：个股页面「配当・優待」那一栏（予想配当情報 / 確定配当情報 两张表）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑：个股页面「配当・優待」那一栏（予想配当情報 / 確定配当情報 两张表）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PC：銘柄ページの「配当・優待」欄（予想配当情報 / 確定配当情報 の2つの表）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop: the stock page's dividend section (forecast and confirmed payout tables)."
+          }
+        }
+      }
+    },
+    "盈亏（円）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盈亏（円）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "損益（円）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P/L (JPY)"
+          }
+        }
+      }
+    },
     "目标": {
       "localizations": {
         "zh-Hans": {
@@ -7589,6 +10405,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Target: 1 CNY ≤"
+          }
+        }
+      }
+    },
+    "知道入金日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知道入金日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日が分かる"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay date known"
           }
         }
       }
@@ -7637,6 +10475,160 @@
         }
       }
     },
+    "确认": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
+          }
+        }
+      }
+    },
+    "确认这条": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认这条"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この項目を確認"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm this"
+          }
+        }
+      }
+    },
+    "税 %@（其中外国税 %@）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税 %@（其中外国税 %@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税 %@（うち外国税 %@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tax %@ (foreign tax %@)"
+          }
+        }
+      }
+    },
+    "税前": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税前"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税引前"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before tax"
+          }
+        }
+      }
+    },
+    "税前 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税前 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税引前 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ before tax"
+          }
+        }
+      }
+    },
+    "税后": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税后"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税引後"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After tax"
+          }
+        }
+      }
+    },
+    "税后 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税后 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税引後 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After tax %@"
+          }
+        }
+      }
+    },
     "立即同步": {
       "localizations": {
         "zh-Hans": {
@@ -7676,7 +10668,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entries"
+            "value": "Count"
           }
         }
       }
@@ -7831,6 +10823,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Total borrowed"
+          }
+        }
+      }
+    },
+    "累计盈亏": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "累计盈亏"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通算損益"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total P/L"
           }
         }
       }
@@ -8029,6 +11043,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Online shopping"
+          }
+        }
+      }
+    },
+    "美元": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "美元"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "米ドル"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USD"
+          }
+        }
+      }
+    },
+    "美股": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "美股"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "米国株"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "US"
+          }
+        }
+      }
+    },
+    "股票": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "股票"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "株式"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stocks"
+          }
+        }
+      }
+    },
+    "股票资产": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "股票资产"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "株式資産"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stock assets"
+          }
+        }
+      }
+    },
+    "胜率 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胜率 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勝率 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wins"
           }
         }
       }
@@ -8253,6 +11377,28 @@
         }
       }
     },
+    "记一笔配当金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记一笔配当金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当金を記録"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add dividend"
+          }
+        }
+      }
+    },
     "记账": {
       "localizations": {
         "zh-Hans": {
@@ -8315,6 +11461,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recognizing %lld/%lld…"
+          }
+        }
+      }
+    },
+    "识别中…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别中…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取り中…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognizing…"
+          }
+        }
+      }
+    },
+    "识别在本机完成，截图不会上传。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "识别在本机完成，截图不会上传。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取りはこの端末内で行い、スクショは送信しません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition happens on this device; screenshots are never uploaded."
           }
         }
       }
@@ -8429,6 +11619,50 @@
         }
       }
     },
+    "读不了这个文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不了这个文件"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルを開けません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't open this file"
+          }
+        }
+      }
+    },
+    "读取中…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取中…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み中…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading…"
+          }
+        }
+      }
+    },
     "账户": {
       "localizations": {
         "zh-Hans": {
@@ -8535,6 +11769,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Loan amount"
+          }
+        }
+      }
+    },
+    "赚 / 亏": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "赚 / 亏"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勝ち / 負け"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Win / Loss"
           }
         }
       }
@@ -8799,6 +12055,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remaining balance"
+          }
+        }
+      }
+    },
+    "还有 %lld 天": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 天"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あと %lld 日"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "in %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "in %lld days"
+                }
+              }
+            }
           }
         }
       }
@@ -9201,6 +12491,28 @@
         }
       }
     },
+    "还没填入金日": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没填入金日"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日は未入力"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pay date yet"
+          }
+        }
+      }
+    },
     "还没有借款": {
       "localizations": {
         "zh-Hans": {
@@ -9245,6 +12557,50 @@
         }
       }
     },
+    "还没有持仓": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有持仓"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有銘柄がありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No holdings yet"
+          }
+        }
+      }
+    },
+    "还没有数据": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有数据"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "データがありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data yet"
+          }
+        }
+      }
+    },
     "还没有汇率数据，请联网刷新": {
       "localizations": {
         "zh-Hans": {
@@ -9263,6 +12619,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "No rate data yet. Connect to the internet and refresh"
+          }
+        }
+      }
+    },
+    "还没有记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ記録がありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No records yet"
           }
         }
       }
@@ -9289,6 +12667,28 @@
         }
       }
     },
+    "还没有这只股票的配当记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有这只股票的配当记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この銘柄の配当記録はありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No dividends for this stock yet"
+          }
+        }
+      }
+    },
     "还没有配对": {
       "localizations": {
         "zh-Hans": {
@@ -9307,6 +12707,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not paired yet"
+          }
+        }
+      }
+    },
+    "还没确认 · 税后 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没确认 · 税后 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認・税引後 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not confirmed · %@ after tax"
           }
         }
       }
@@ -9333,6 +12755,116 @@
         }
       }
     },
+    "这一年还没有记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一年还没有记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この年の記録はまだありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No records this year"
+          }
+        }
+      }
+    },
+    "这一年还没有配当记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一年还没有配当记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この年の配当記録はありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No dividends this year yet"
+          }
+        }
+      }
+    },
+    "这个 CSV 里没有认得出的成交记录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 CSV 里没有认得出的成交记录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このCSVに読み取れる取引の記録がありません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trade records found in this CSV."
+          }
+        }
+      }
+    },
+    "这个 CSV 里没有认得出的配当记录。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 CSV 里没有认得出的配当记录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このCSVに読み取れる配当の記録がありません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No dividend records found in this CSV."
+          }
+        }
+      }
+    },
+    "这个列表里没有成交日期，默认用截图那天。更早成交的点下面那行改。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个列表里没有成交日期，默认用截图那天。更早成交的点下面那行改。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この一覧には約定日がないため、スクショを撮った日を使います。それより前の取引は下の行で変更してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This list has no trade dates, so the screenshot date is used. For older trades, change the date on that row."
+          }
+        }
+      }
+    },
     "这个文件不是汇账本的备份，或者已损坏（%@）": {
       "localizations": {
         "zh-Hans": {
@@ -9351,6 +12883,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "This isn't a Hui Ledger backup, or the file is damaged (%@)"
+          }
+        }
+      }
+    },
+    "这个文件读不了，确认是券商导出的 CSV 吗？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件读不了，确认是券商导出的 CSV 吗？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このファイルを開けません。証券会社が出力したCSVですか？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read this file. Is it a CSV exported by your broker?"
           }
         }
       }
@@ -9399,6 +12953,50 @@
         }
       }
     },
+    "这些是已经卖掉的成交记录，不会改动「持仓」里现在还有的股票。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是已经卖掉的成交记录，不会改动「持仓」里现在还有的股票。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "売却済みの取引記録です。「保有銘柄」に残っている株式は変更されません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are completed trades. Holdings you still own are not affected."
+          }
+        }
+      }
+    },
+    "这些都是推算出来的，先标成「未确认」。金额按「每株 × 现在持有股数」算，股数变了要自己改。确认后到配当清单里点那一条的「确认」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些都是推算出来的，先标成「未确认」。金额按「每株 × 现在持有股数」算，股数变了要自己改。确认后到配当清单里点那一条的「确认」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて推定値で、まず「未確認」にします。金額は「1株 × 現在の保有株数」で計算。株数が変わったら手で修正してください。確認したら配当一覧でその項目の「確認」を押してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are estimates and start as \"unconfirmed\". Amount = per share × current shares; adjust if your shares changed. Once verified, tap \"Confirm\" on the item in the dividend list."
+          }
+        }
+      }
+    },
     "这几屏没拍到年份，请选一下": {
       "localizations": {
         "zh-Hans": {
@@ -9421,6 +13019,50 @@
         }
       }
     },
+    "这几张图里没认出成交记录。请截券商 App「実現損益」那一栏的列表。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这几张图里没认出成交记录。请截券商 App「実現損益」那一栏的列表。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスクショから取引を読み取れませんでした。証券アプリの「実現損益」一覧をスクショしてください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No trades found. Please screenshot the broker app's realized P/L list."
+          }
+        }
+      }
+    },
+    "这几张图里没认出配当信息。手机请截个股页面的「市況情報」那一栏，电脑请截「配当・優待」那一栏。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这几张图里没认出配当信息。手机请截个股页面的「市況情報」那一栏，电脑请截「配当・優待」那一栏。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスクショから配当情報を読み取れませんでした。スマホは銘柄ページの「市況情報」欄、PCは「配当・優待」欄をスクショしてください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No dividend info found. On phone, screenshot the market info section; on desktop, the dividend section."
+          }
+        }
+      }
+    },
     "这台设备": {
       "localizations": {
         "zh-Hans": {
@@ -9439,6 +13081,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "This device"
+          }
+        }
+      }
+    },
+    "这张图里没认出持仓或配当。可以试试电脑版的「保有商品詳細（すべて）」页面，横着能看全所有列的截图。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张图里没认出持仓或配当。可以试试电脑版的「保有商品詳細（すべて）」页面，横着能看全所有列的截图。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この画像から保有銘柄も配当も読み取れませんでした。PC版の「保有商品詳細（すべて）」で全列が横に収まるように撮ったスクショを試してみてください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find holdings or dividends in this image. Try a desktop \"holdings detail (all)\" screenshot wide enough to include every column."
           }
         }
       }
@@ -9531,6 +13195,28 @@
         }
       }
     },
+    "这段时间 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段时间 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この期間 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This period %@"
+          }
+        }
+      }
+    },
     "这笔按先息后本还（每期只还利息）": {
       "localizations": {
         "zh-Hans": {
@@ -9615,6 +13301,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connection timed out. Check that both devices are on the same Wi-Fi and the other one has the app open."
+          }
+        }
+      }
+    },
+    "选择券商导出的 CSV 文件": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择券商导出的 CSV 文件"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "証券会社のCSVファイルを選ぶ"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a broker CSV file"
           }
         }
       }
@@ -9751,6 +13459,72 @@
         }
       }
     },
+    "配当金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当金"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividends"
+          }
+        }
+      }
+    },
+    "配当金 %lld 条": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当金 %lld 条"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dividends"
+          }
+        }
+      }
+    },
+    "配当金明细": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当金明细"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当金明細"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividend list"
+          }
+        }
+      }
+    },
     "金额": {
       "localizations": {
         "zh-Hans": {
@@ -9813,6 +13587,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Incomplete"
+          }
+        }
+      }
+    },
+    "预计": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予想"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected"
+          }
+        }
+      }
+    },
+    "预计 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予定 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "est. %@"
+          }
+        }
+      }
+    },
+    "预计 %@ 入金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计 %@ 入金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 入金予定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expected %@"
+          }
+        }
+      }
+    },
+    "预计 · %@ · 税后 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计 · %@ · 税后 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予想・%@・税引後 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expected · %@ · %@ after tax"
+          }
+        }
+      }
+    },
+    "预计已过 · 税后 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计已过 · 税后 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予想日を過ぎています・税引後 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expected date passed · %@ after tax"
           }
         }
       }

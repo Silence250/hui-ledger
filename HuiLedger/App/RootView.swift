@@ -18,6 +18,33 @@ struct RootView: View {
                 .tabItem { Label("记账", systemImage: "list.bullet.rectangle") }.tag(3)
             AssistantView()
                 .tabItem { Label("助理", systemImage: "bell.badge") }.tag(4)
+            #if DEBUG
+            // 仅调试版：-openStock YES 直接进股票页，方便截图检查
+            if UserDefaults.standard.bool(forKey: "openStock") {
+                NavigationStack { StockHomeView() }
+                    .tabItem { Label("股票", systemImage: "chart.line.uptrend.xyaxis") }.tag(5)
+            }
+            if UserDefaults.standard.bool(forKey: "openRealized") {
+                NavigationStack { RealizedListView() }
+                    .tabItem { Label("收益记录", systemImage: "list.bullet.rectangle") }.tag(7)
+            }
+            if UserDefaults.standard.bool(forKey: "openTradeImport") {
+                TradeImportView()
+                    .tabItem { Label("导入 CSV", systemImage: "square.and.arrow.down") }.tag(8)
+            }
+            if UserDefaults.standard.bool(forKey: "openRealizedShot") {
+                RealizedShotImportView()
+                    .tabItem { Label("收益截图", systemImage: "photo") }.tag(9)
+            }
+            if UserDefaults.standard.bool(forKey: "openDivPlan") {
+                DividendPlanImportView()
+                    .tabItem { Label("推算配当", systemImage: "calendar") }.tag(10)
+            }
+            if UserDefaults.standard.bool(forKey: "openDividends") {
+                NavigationStack { DividendListView() }
+                    .tabItem { Label("配当金", systemImage: "yensign.circle") }.tag(6)
+            }
+            #endif
         }
         .appChrome()
         #if DEBUG
@@ -29,7 +56,16 @@ struct RootView: View {
             DebugSeed.runLoanImportTest(context: context)
             DebugSeed.runBankImportTest(context: context)
             DebugSeed.runLoanCheckTest(context: context)
-            tab = DebugSeed.initialTab
+            DebugSeed.runStockImportTest(context: context)
+            DebugSeed.runCSVTest(context: context)
+            DebugSeed.runShotTest(context: context)
+            if UserDefaults.standard.bool(forKey: "openRealizedShot") { tab = 9 }
+            else if UserDefaults.standard.bool(forKey: "openDivPlan") { tab = 10 }
+            else if UserDefaults.standard.bool(forKey: "openTradeImport") { tab = 8 }
+            else if UserDefaults.standard.bool(forKey: "openRealized") { tab = 7 }
+            else if UserDefaults.standard.bool(forKey: "openDividends") { tab = 6 }
+            else if UserDefaults.standard.bool(forKey: "openStock") { tab = 5 }
+            else { tab = DebugSeed.initialTab }
             #if os(macOS)
             DebugSnapshot.runIfRequested()
             #endif
@@ -103,7 +139,7 @@ struct StatCell: View {
             Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             Text(value).font(.headline).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.5)
-            if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary) }
+            if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

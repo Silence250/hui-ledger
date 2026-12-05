@@ -276,6 +276,277 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
     var isExpense: Bool { kind == 0 }
 }
 
+/// 一只持仓：日本股 / 美国股 / 投资信托
+@Model final class Stock {
+    var code: String = ""            // 证券代码 3382、美股代码 WEC、基金没有代码就用名字
+    var name: String = ""
+    var market: String = "JP"        // JP / US / FUND
+    var account: String = ""         // 特定 / NISA成長投資枠
+    var shares: Double = 0           // 持有数量（股 / 口）
+    var avgCost: Double = 0          // 平均取得价（原币）
+    var currency: String = "JPY"     // JPY / USD
+    var price: Double = 0            // 现在的价格（原币）
+    var prevPrice: Double = -1       // 前一日价格，-1 = 不知道
+    var valueJPY: Double = 0         // 券商给的市值（时价评价额），0 = 券商没给，自己算
+    var pnlJPY: Double = 0           // 券商给的盈亏（评价损益）
+    var dayChangeJPY: Double = 0     // 券商给的前日比（日元）
+    var fxRate: Double = 0           // 1 美元 = 多少日元（美股换算用），0 = 还没学到
+    var snapshotDate: Date = Date.distantPast   // 这组数字是截图那天的
+    var note: String = ""
+    var isClosed: Bool = false       // 已经卖掉
+    // 局域网同步用
+    var uid: String = ""
+    var updatedAt: Date = Date()
+
+    init(code: String, name: String, market: String = "JP", currency: String = "JPY") {
+        self.code = code
+        self.name = name
+        self.market = market
+        self.currency = currency
+        self.uid = UUID().uuidString
+        self.codeKey = code.isEmpty ? name : code
+    }
+    var codeKey: String = ""         // 用来认「是同一只股票」，老数据为空时用 code 补
+
+    /// 美元股用的汇率（不知道时先按 150 估，导入时会从截图里学到）
+    var fx: Double { currency == "USD" ? (fxRate > 0 ? fxRate : 160) : 1 }
+    /// 投资信托按「每 1 万口」报价：数量和单价都要除以 10000
+    var shareScale: Double { market == "FUND" ? 0.0001 : 1 }
+    var costJPY: Double { avgCost * shares * shareScale * fx }
+    /// 券商给了市值就用它的（它自己换算得更准），没给就自己算
+    var marketValueJPY: Double { valueJPY > 0 ? valueJPY : price * shares * shareScale * fx }
+    var hasBrokerValue: Bool { valueJPY > 0 }
+    /// 盈亏：券商给了就用，没给就 市值 − 成本
+    var profitJPY: Double { hasBrokerValue ? pnlJPY : marketValueJPY - costJPY }
+    /// 盈亏百分比（按成本算）
+    var profitPct: Double { let c = costJPY; return c > 0 ? profitJPY / c : 0 }
+    /// 今天涨跌了多少日元
+    var dayChange: Double {
+        if dayChangeJPY != 0 { return dayChangeJPY }
+        if prevPrice > 0 { return (price - prevPrice) * shares * shareScale * fx }
+        return 0
+    }
+    /// 今天的涨跌百分比
+    var dayChangePct: Double {
+        let base = marketValueJPY - dayChange
+        return base > 1 ? dayChange / base : 0
+    }
+    var marketTitle: String {
+        switch market {
+        case "US": L("美股")
+        case "FUND": L("基金")
+        default: L("日股")
+        }
+    }
+}
+
+/// 某一天的持仓快照（每次导入截图存一天，用来画每天的走势）
+@Model final class StockSnapshot {
+    var date: Date = Date()
+    var totalValueJPY: Double = 0    // 总市值
+    var totalCostJPY: Double = 0     // 总成本
+    var totalPnlJPY: Double = 0      // 总盈亏
+    var dayChangeJPY: Double = 0     // 当天合计涨跌
+    var uid: String = ""
+    var updatedAt: Date = Date()
+    @Relationship(deleteRule: .cascade, inverse: \StockSnapshotLine.snapshot) var lines: [StockSnapshotLine]? = []
+
+    init(date: Date) {
+        self.date = date
+        self.uid = "stock-snap:\(Self.dayKey(date))"
+    }
+    static func dayKey(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    /// 快照里总盈亏为 0 而成本有效时，说明是老快照没存（用市值−成本补）
+    var pnl: Double { totalPnlJPY != 0 ? totalPnlJPY : totalValueJPY - totalCostJPY }
+}
+
+/// 快照里的一只股票
+@Model final class StockSnapshotLine {
+    var codeKey: String = ""
+    var name: String = ""
+    var valueJPY: Double = 0
+    var pnlJPY: Double = 0
+    var snapshot: StockSnapshot?
+    var uid: String = ""
+    var updatedAt: Date = Date()
+
+    init(codeKey: String, name: String, valueJPY: Double, pnlJPY: Double) {
+        self.codeKey = codeKey
+        self.name = name
+        self.valueJPY = valueJPY
+        self.pnlJPY = pnlJPY
+        self.uid = UUID().uuidString
+    }
+}
+
+/// 已实现损益：一条 = 卖出一笔（或买入一笔）的成交记录，来自券商的「実現損益」CSV
+@Model final class RealizedPL {
+    var uid: String = ""
+    var tradeDate: Date = Date()             // 約定日
+    var settleDate: Date = Date.distantPast  // 受渡日
+    var code: String = ""
+    var name: String = ""
+    var market: String = "JP"                // JP / US / FUND
+    var account: String = ""                 // 特定 / NISA成長投資枠 / NISAつみたて投資枠
+    var side: Int = 1                        // 0 买入，1 卖出
+    var quantity: Double = 0
+    var priceNative: Double = 0              // 売却/取得単価（美股是美元）
+    var currency: String = "JPY"             // JPY / USD
+    var amountJPY: Double = 0                // 売却/取得金額（日元）
+    var costJPY: Double = 0                  // 取得金額（日元）
+    var profitJPY: Double = 0                // 損益（日元，券商给的）
+    var fxRate: Double = 0                   // 美股：円換算用的汇率
+    var source: String = "csv"
+    var note: String = ""
+    var codeKey: String = ""
+    var updatedAt: Date = Date()
+
+    init(tradeDate: Date, code: String, name: String, market: String = "JP", side: Int = 1, quantity: Double, profitJPY: Double) {
+        self.tradeDate = tradeDate
+        self.code = code
+        self.name = name
+        self.market = market
+        self.side = side
+        self.quantity = quantity
+        self.profitJPY = profitJPY
+        self.uid = UUID().uuidString
+        self.codeKey = code.isEmpty ? name : code
+    }
+
+    var isSell: Bool { side == 1 }
+    /// 买入没有损益，卖出才算
+    var countedProfit: Double { isSell ? profitJPY : 0 }
+    var sideTitle: String { isSell ? L("卖出") : L("买入") }
+    /// 涨跌颜色按损益
+    var ratio: Double { isSell && costJPY > 0 ? profitJPY / costJPY : 0 }
+}
+
+/// 配当金（分红）：一条 = 某个権利確定日的一次分红
+@Model final class Dividend {
+    var codeKey: String = ""         // 对应 Stock.codeKey
+    var name: String = ""
+    var recordDate: Date = Date()    // 権利確定日
+    var perShare: Double = 0         // 一株あたり（日元，税前）
+    var shares: Double = 0           // 那时持有多少股
+    var amountJPY: Double = 0        // 税前合计（赚到的钱），= perShare × shares
+    var payDate: Date = Date.distantPast   // 入金日，.distantPast = 还不知道
+    var status: Int = 0              // 0 预计 / 1 已确定 / 2 已入金
+    var note: String = ""
+    var uid: String = ""
+    var updatedAt: Date = Date()
+
+    // ---- 券商 CSV 导入时才有（截图导入留空） ----
+    var kind: String = ""            // 種別：国内株式 / 米国株式 / 投資信託 …
+    var account: String = ""         // 口座：特定 / NISA成長投資枠 / NISAつみたて投資枠
+    var currency: String = "JPY"     // 原币
+    var grossJPY: Double = 0         // 配当金等合計（税引前）
+    var foreignTaxJPY: Double = 0    // 外国税額
+    var taxJPY: Double = 0           // 日本分の税金
+    var netJPY: Double = 0           // 手取り（税引后，实际到账）
+    var recordDateKnown: Bool = true // CSV 只有入金日，権利確定日是不知道的
+    var source: String = ""          // "csv" / "shot"（个股截图推算）/ 空（手动）
+    var needsReview: Bool = false    // 系统从截图推算的，等用户点「确认」
+    var perYearJPY: Double = 0       // 年間一株あたり配当（推算时的依据，只做显示用）
+
+    init(codeKey: String, name: String, recordDate: Date, perShare: Double, shares: Double) {
+        self.codeKey = codeKey
+        self.name = name
+        self.recordDate = recordDate
+        self.perShare = perShare
+        self.shares = shares
+        self.amountJPY = perShare * shares
+        self.uid = "dividend:\(codeKey):\(StockSnapshot.dayKey(recordDate))"
+    }
+
+    /// 日本的分红要扣 20.315% 的税（CSV 导入的有实际到手金额就用它）
+    var afterTaxJPY: Double { netJPY > 0 ? netJPY : amountJPY * (1 - 0.20315) }
+    /// 税金合计（外国税 + 日本分）
+    var totalTaxJPY: Double { foreignTaxJPY + taxJPY }
+    /// 入金日是截图/手填的（false = 还不知道，得推算）
+    var payDateKnown: Bool { payDate != .distantPast }
+    var statusTitle: String {
+        if needsReview { return L("未确认") }
+        switch status {
+        case 1: return L("已确定")
+        case 2: return L("已入金")
+        default: return L("预计")
+        }
+    }
+    /// 已经到手的钱
+    var received: Bool { status == 2 || (status == 1 && payDate != .distantPast && payDate <= Date()) }
+}
+
+/// 配当金什么时候到账：截图上有入金日就用它；没有就照这只股票以前「権利確定日 → 入金日」差多少天来推，
+/// 一次都没入过金的就按日本的惯例（大概 3 个月后）估
+enum DividendPlan {
+    /// 预计入金日
+    static func payDate(_ d: Dividend, all: [Dividend]) -> Date {
+        d.payDateKnown ? d.payDate : estimate(recordDate: d.recordDate, codeKey: d.codeKey, all: all)
+    }
+
+    /// 推算：照这只股票以前「権利確定日 → 入金日」隔的平均天数，没历史就按 3 个月
+    static func estimate(recordDate: Date, codeKey: String, all: [Dividend]) -> Date {
+        let cal = Calendar.current
+        if let n = learnedDelay(codeKey: codeKey, all: all),
+           let x = cal.date(byAdding: .day, value: n, to: recordDate) { return x }
+        return cal.date(byAdding: .month, value: 3, to: recordDate) ?? recordDate
+    }
+
+    /// 同一只股票以前「権利確定日 → 入金日」隔了几天（取平均）
+    static func learnedDelay(codeKey: String, all: [Dividend]) -> Int? {
+        let cal = Calendar.current
+        let days = all.filter { $0.codeKey == codeKey && $0.payDateKnown }
+            .compactMap { x -> Int? in
+                guard let n = cal.dateComponents([.day], from: cal.startOfDay(for: x.recordDate),
+                                                 to: cal.startOfDay(for: x.payDate)).day,
+                      n > 0, n < 200 else { return nil }
+                return n
+            }
+        guard !days.isEmpty else { return nil }
+        return days.reduce(0, +) / days.count
+    }
+
+    /// 还没到手的配当，预计入金日从近到远
+    static func pending(_ all: [Dividend]) -> [Dividend] {
+        all.filter { !$0.received }.map { ($0, payDate($0, all: all)) }
+            .sorted { $0.1 < $1.1 }.map(\.0)
+    }
+
+    /// 下一次入金：优先还没到、最近的那条；都已经过日子的就退回最近过期的那条
+    static func next(_ all: [Dividend]) -> Dividend? {
+        let today = Calendar.current.startOfDay(for: Date())
+        let p = pending(all)
+        return p.first { Calendar.current.startOfDay(for: payDate($0, all: all)) >= today } ?? p.last
+    }
+
+    /// 「还有 12 天」/「就是今天」；已经过了返回 nil
+    static func daysText(_ date: Date) -> String? {
+        let cal = Calendar.current
+        let n = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: date)).day
+        guard let n, n >= 0 else { return nil }
+        return n == 0 ? L("就是今天") : L("还有 %lld 天", n)
+    }
+
+    /// 配当清单里那行「権利 8月31日 · 入金 11月13日」（CSV 导入的不知道権利確定日，只显示入金）
+    static func recordLine(_ d: Dividend, all: [Dividend]) -> String {
+        d.recordDateKnown ? L("権利 %@ · %@", Fmt.monthDay(d.recordDate), payLine(d, all: all)) : payLine(d, all: all)
+    }
+
+    /// 「预计 5月26日 · 还有 172 天」这一行
+    static func payLine(_ d: Dividend, all: [Dividend]) -> String {
+        let date = payDate(d, all: all)
+        let day = Fmt.monthDay(date)
+        let head = d.payDateKnown ? L("入金 %@", day) : L("预计 %@ 入金", day)
+        guard let days = daysText(date) else {
+            return d.payDateKnown ? head : L("%@（预计已过）", head)
+        }
+        return "\(head) · \(days)"
+    }
+}
+
 /// 删除记录：同步时告诉另一台设备「这条已经删了」
 @Model final class Tombstone {
     var uid: String = ""
@@ -317,4 +588,24 @@ enum Fmt {
     static func monthOnly(_ d: Date) -> String { d.formatted(Date.FormatStyle(locale: L10n.locale).month(.abbreviated)) }
     /// 分类、账户名在数据库里存的是中文，显示时翻译
     static func category(_ c: String) -> String { L(c) }
+
+    /// 带正负号的金额：+¥1,234 / −¥1,234
+    static func signedYen(_ v: Double) -> String {
+        let n = v.formatted(.number.precision(.fractionLength(0)))
+        return (v > 0 ? "+¥" : v < 0 ? "−¥" : "¥") + n.replacingOccurrences(of: "-", with: "")
+    }
+    /// 百分比：+4.2% / −1.45%
+    static func pct(_ v: Double, digits: Int = 1) -> String {
+        let n = abs(v * 100).formatted(.number.precision(.fractionLength(digits)))
+        return (v > 0 ? "+" : v < 0 ? "−" : "") + n + "%"
+    }
+    /// 不带正负号的百分比（胜率这类）：75.0%
+    static func ratio(_ v: Double, digits: Int = 1) -> String {
+        abs(v * 100).formatted(.number.precision(.fractionLength(digits))) + "%"
+    }
+    /// 股票数量：股票按「股」，基金按「口」
+    static func shares(_ v: Double, market: String) -> String {
+        let n = v.formatted(.number.precision(.fractionLength(0...2)))
+        return market == "FUND" ? L("%@ 口", n) : L("%@ 股", n)
+    }
 }

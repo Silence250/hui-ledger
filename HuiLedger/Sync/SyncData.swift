@@ -68,6 +68,40 @@ struct LedgerDTO: SyncDTO {
     var seriesID: String?            // 后加的字段，旧备份里没有
 }
 
+struct StockDTO: SyncDTO {
+    var uid: String, updatedAt: Date
+    var code: String, name: String, market: String, account: String
+    var shares: Double, avgCost: Double, currency: String, price: Double
+    var valueJPY: Double, pnlJPY: Double, snapshotDate: Date, note: String, isClosed: Bool
+    var codeKey: String?
+    var prevPrice: Double?, dayChangeJPY: Double?, fxRate: Double?
+}
+
+struct StockSnapshotDTO: SyncDTO {
+    var uid: String, updatedAt: Date
+    var date: Date, totalValueJPY: Double, totalCostJPY: Double, totalPnlJPY: Double
+    var dayChangeJPY: Double?, lines: [StockLineDTO]?
+}
+
+struct StockLineDTO: Codable {
+    var uid: String, codeKey: String, name: String, valueJPY: Double, pnlJPY: Double
+}
+
+struct RealizedPLDTO: SyncDTO {
+    var uid: String, updatedAt: Date
+    var tradeDate: Date, settleDate: Date
+    var code: String, name: String, market: String, account: String, side: Int
+    var quantity: Double, priceNative: Double, currency: String
+    var amountJPY: Double, costJPY: Double, profitJPY: Double, fxRate: Double
+    var source: String, note: String, codeKey: String?
+}
+
+struct DividendDTO: SyncDTO {
+    var uid: String, updatedAt: Date
+    var codeKey: String, name: String, recordDate: Date, perShare: Double, shares: Double
+    var amountJPY: Double, payDate: Date, status: Int, note: String
+}
+
 struct TombDTO: Codable {
     var uid: String, kind: String, deletedAt: Date
 }
@@ -82,6 +116,10 @@ struct SyncSnapshot: Codable {
     var tombs: [TombDTO]
     var draws: [LoanDrawDTO]? = nil     // 后加的，旧备份里没有
     var dues: [LoanDueDTO]? = nil
+    var stocks: [StockDTO]? = nil       // 股票（更新版本加的）
+    var stockSnapshots: [StockSnapshotDTO]? = nil
+    var dividends: [DividendDTO]? = nil
+    var realizedPLs: [RealizedPLDTO]? = nil   // 已实现损益（更新版本加的）
 }
 
 extension Exchange: SyncModel {
@@ -203,6 +241,106 @@ extension LedgerEntry: SyncModel {
     }
 }
 
+extension Stock: SyncModel {
+    static var kind: String { "Stock" }
+    var dto: StockDTO {
+        .init(uid: uid, updatedAt: updatedAt, code: code, name: name, market: market, account: account,
+              shares: shares, avgCost: avgCost, currency: currency, price: price,
+              valueJPY: valueJPY, pnlJPY: pnlJPY, snapshotDate: snapshotDate, note: note, isClosed: isClosed,
+              codeKey: codeKey, prevPrice: prevPrice, dayChangeJPY: dayChangeJPY, fxRate: fxRate)
+    }
+    func apply(_ d: StockDTO, env: MergeEnv) {
+        code = d.code; name = d.name; market = d.market; account = d.account
+        shares = d.shares; avgCost = d.avgCost; currency = d.currency; price = d.price
+        valueJPY = d.valueJPY; pnlJPY = d.pnlJPY; snapshotDate = d.snapshotDate; note = d.note; isClosed = d.isClosed
+        codeKey = d.codeKey ?? (d.code.isEmpty ? d.name : d.code)
+        prevPrice = d.prevPrice ?? -1; dayChangeJPY = d.dayChangeJPY ?? 0; fxRate = d.fxRate ?? 0
+        uid = d.uid; updatedAt = d.updatedAt
+    }
+    static func make(_ d: StockDTO, env: MergeEnv) -> Stock {
+        let s = Stock(code: d.code, name: d.name, market: d.market, currency: d.currency)
+        s.apply(d, env: env)
+        return s
+    }
+}
+
+extension StockSnapshot: SyncModel {
+    static var kind: String { "StockSnapshot" }
+    var dto: StockSnapshotDTO {
+        .init(uid: uid, updatedAt: updatedAt, date: date, totalValueJPY: totalValueJPY, totalCostJPY: totalCostJPY,
+              totalPnlJPY: totalPnlJPY, dayChangeJPY: dayChangeJPY,
+              lines: (lines ?? []).map { StockLineDTO(uid: $0.uid, codeKey: $0.codeKey, name: $0.name, valueJPY: $0.valueJPY, pnlJPY: $0.pnlJPY) })
+    }
+    func apply(_ d: StockSnapshotDTO, env: MergeEnv) {
+        date = d.date; totalValueJPY = d.totalValueJPY; totalCostJPY = d.totalCostJPY
+        totalPnlJPY = d.totalPnlJPY; dayChangeJPY = d.dayChangeJPY ?? 0
+        uid = d.uid; updatedAt = d.updatedAt
+    }
+    static func make(_ d: StockSnapshotDTO, env: MergeEnv) -> StockSnapshot {
+        let s = StockSnapshot(date: d.date)
+        s.apply(d, env: env)
+        return s
+    }
+}
+
+extension StockSnapshotLine {
+    /// 快照里的明细跟着快照一起同步：快照更新时整体重建（明细本身不带时间戳，单独合并没有意义）
+    static func rebuild(_ snap: StockSnapshot, lines: [StockLineDTO], in ctx: ModelContext) {
+        for old in snap.lines ?? [] { ctx.delete(old) }
+        snap.lines = lines.map { l in
+            let x = StockSnapshotLine(codeKey: l.codeKey, name: l.name, valueJPY: l.valueJPY, pnlJPY: l.pnlJPY)
+            x.uid = l.uid
+            x.snapshot = snap
+            ctx.insert(x)
+            return x
+        }
+    }
+}
+
+extension Dividend: SyncModel {
+    static var kind: String { "Dividend" }
+    var dto: DividendDTO {
+        .init(uid: uid, updatedAt: updatedAt, codeKey: codeKey, name: name, recordDate: recordDate,
+              perShare: perShare, shares: shares, amountJPY: amountJPY, payDate: payDate, status: status, note: note)
+    }
+    func apply(_ d: DividendDTO, env: MergeEnv) {
+        codeKey = d.codeKey; name = d.name; recordDate = d.recordDate; perShare = d.perShare; shares = d.shares
+        amountJPY = d.amountJPY; payDate = d.payDate; status = d.status; note = d.note
+        uid = d.uid; updatedAt = d.updatedAt
+    }
+    static func make(_ d: DividendDTO, env: MergeEnv) -> Dividend {
+        let x = Dividend(codeKey: d.codeKey, name: d.name, recordDate: d.recordDate, perShare: d.perShare, shares: d.shares)
+        x.apply(d, env: env)
+        return x
+    }
+}
+
+extension RealizedPL: SyncModel {
+    static var kind: String { "RealizedPL" }
+    var dto: RealizedPLDTO {
+        .init(uid: uid, updatedAt: updatedAt, tradeDate: tradeDate, settleDate: settleDate,
+              code: code, name: name, market: market, account: account, side: side,
+              quantity: quantity, priceNative: priceNative, currency: currency,
+              amountJPY: amountJPY, costJPY: costJPY, profitJPY: profitJPY, fxRate: fxRate,
+              source: source, note: note, codeKey: codeKey)
+    }
+    func apply(_ d: RealizedPLDTO, env: MergeEnv) {
+        tradeDate = d.tradeDate; settleDate = d.settleDate
+        code = d.code; name = d.name; market = d.market; account = d.account; side = d.side
+        quantity = d.quantity; priceNative = d.priceNative; currency = d.currency
+        amountJPY = d.amountJPY; costJPY = d.costJPY; profitJPY = d.profitJPY; fxRate = d.fxRate
+        source = d.source; note = d.note
+        if let k = d.codeKey { codeKey = k } else if codeKey.isEmpty { codeKey = code.isEmpty ? name : code }
+        uid = d.uid; updatedAt = d.updatedAt
+    }
+    static func make(_ d: RealizedPLDTO, env: MergeEnv) -> RealizedPL {
+        let x = RealizedPL(tradeDate: d.tradeDate, code: d.code, name: d.name, market: d.market,
+                           side: d.side, quantity: d.quantity, profitJPY: d.profitJPY)
+        x.apply(d, env: env)
+        return x
+    }
+}
+
 @MainActor
 enum SyncStore {
     /// 正在写入对方发来的数据：这时不要自动改修改时间、不要生成删除记录。
@@ -222,6 +360,10 @@ enum SyncStore {
         fill(LoanDraw.self) { _ in UUID().uuidString }
         fill(LoanDue.self) { _ in UUID().uuidString }
         fill(LedgerEntry.self) { $0.sourceKey.isEmpty ? UUID().uuidString : $0.sourceKey }
+        fill(Stock.self) { $0.codeKey.isEmpty ? ($0.code.isEmpty ? $0.name : $0.code) : $0.codeKey }
+        fill(StockSnapshot.self) { StockSnapshot.dayKey($0.date).isEmpty ? UUID().uuidString : "stock-snap:\(StockSnapshot.dayKey($0.date))" }
+        fill(Dividend.self) { "dividend:\($0.codeKey):\(StockSnapshot.dayKey($0.recordDate))" }
+        fill(RealizedPL.self) { _ in UUID().uuidString }
         if ctx.hasChanges { try? ctx.save() }
     }
 
@@ -234,7 +376,10 @@ enum SyncStore {
             ledger: try ctx.fetch(FetchDescriptor<LedgerEntry>()).map(\.dto),
             tombs: try ctx.fetch(FetchDescriptor<Tombstone>()).map { TombDTO(uid: $0.uid, kind: $0.kind, deletedAt: $0.deletedAt) },
             draws: try ctx.fetch(FetchDescriptor<LoanDraw>()).map(\.dto),
-            dues: try ctx.fetch(FetchDescriptor<LoanDue>()).map(\.dto))
+            dues: try ctx.fetch(FetchDescriptor<LoanDue>()).map(\.dto),
+            stocks: try ctx.fetch(FetchDescriptor<Stock>()).map(\.dto),
+            stockSnapshots: try ctx.fetch(FetchDescriptor<StockSnapshot>()).map(\.dto),
+            dividends: try ctx.fetch(FetchDescriptor<Dividend>()).map(\.dto))
     }
 
     /// 把对方的快照合并进本机，返回有变化的条数
@@ -287,6 +432,28 @@ enum SyncStore {
         try run(LoanDue.self, s.dues ?? [])
         try run(Exchange.self, s.exchanges)
         try run(LedgerEntry.self, s.ledger)
+
+        // 股票和配当
+        try run(Stock.self, s.stocks ?? [])
+        try run(Dividend.self, s.dividends ?? [])
+        try run(RealizedPL.self, s.realizedPLs ?? [])
+        // 快照的明细（每只股票那天的市值）跟着快照走：先记下哪些快照会被更新，合并完再整体重建明细
+        let localSnaps = try ctx.fetch(FetchDescriptor<StockSnapshot>())
+        let localSnapByUID = Dictionary(localSnaps.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        let snapNeedsLines = (s.stockSnapshots ?? []).filter { d in
+            if let t = tombs[d.uid], t >= d.updatedAt { return false }
+            guard let l = localSnapByUID[d.uid] else { return true }
+            return d.updatedAt > l.updatedAt
+        }
+        try run(StockSnapshot.self, s.stockSnapshots ?? [])
+        if !snapNeedsLines.isEmpty {
+            let all = try ctx.fetch(FetchDescriptor<StockSnapshot>())
+            let byUID = Dictionary(all.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+            for d in snapNeedsLines {
+                guard let snap = byUID[d.uid], let lines = d.lines else { continue }
+                StockSnapshotLine.rebuild(snap, lines: lines, in: ctx)
+            }
+        }
         try ctx.save()
         return changed
     }

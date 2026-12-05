@@ -6,11 +6,46 @@ struct DashboardView: View {
     @Query(sort: \Exchange.date, order: .reverse) private var exchanges: [Exchange]
     @Query private var repayments: [Repayment]
     @Query private var entries: [LedgerEntry]
+    @Query private var stocks: [Stock]
+    @Query private var realized: [RealizedPL]
+    @Query private var dividends: [Dividend]
     @State private var showSettings = false
 
     @State private var period = 0               // 0 按月，1 按年
     @State private var year = Calendar.current.component(.year, from: Date())
     @State private var unit = 0                 // 0 人民币，1 日元
+
+    struct StockCard {
+        var totalValue, profit, profitPct, today: Double
+        var count: Int
+        var dateText: String
+    }
+
+    /// 首页顶部的股票合计（没持仓时不显示）
+    private var stockCards: [StockCard] {
+        let active = stocks.filter { !$0.isClosed && $0.shares > 0 }
+        guard !active.isEmpty else { return [] }
+        let value = active.reduce(0) { $0 + $1.marketValueJPY }
+        let profit = active.reduce(0) { $0 + $1.profitJPY }
+        let cost = active.reduce(0) { $0 + $1.costJPY }
+        let today = active.reduce(0) { $0 + $1.dayChange }
+        let latest = active.map(\.snapshotDate).max() ?? Date()
+        return [StockCard(totalValue: value, profit: profit, profitPct: cost > 0 ? profit / cost : 0,
+                          today: today, count: active.count, dateText: Fmt.monthDay(latest))]
+    }
+
+    /// 卖出成交的合计（从券商 CSV 导入的）
+    private var realizedSummary: (profit: Double, count: Int)? {
+        let sells = realized.filter(\.isSell)
+        guard !sells.isEmpty else { return nil }
+        return (sells.reduce(0) { $0 + $1.profitJPY }, sells.count)
+    }
+    /// 今年配当（税后到手）
+    private var dividendYear: Double {
+        let y = Calendar.current.component(.year, from: Date())
+        return dividends.filter { Calendar.current.component(.year, from: $0.payDate) == y }
+            .reduce(0) { $0 + $1.afterTaxJPY }
+    }
 
     private var months: [MonthSummary] {
         Stats.monthly(exchanges: exchanges, repayments: repayments, entries: entries)
@@ -21,6 +56,30 @@ struct DashboardView: View {
             let all = months
             let thisMonth = Stats.monthStart(Date())
             AppList {
+                if let s = stockCards.first {
+                    Section("股票资产") {
+                        NavigationLink { StockHomeView() } label: {
+                            VStack(spacing: 8) {
+                                HStack {
+                                    StatCell(title: "持仓总额", value: Fmt.jpy(s.totalValue), sub: L("%lld 只 · %@", s.count, s.dateText))
+                                    StatCell(title: "累计盈亏", value: Fmt.signedYen(s.profit), sub: Fmt.pct(s.profitPct))
+                                    StatCell(title: "今日", value: Fmt.signedYen(s.today), sub: nil)
+                                }
+                                if realizedSummary != nil || dividendYear > 0 {
+                                    HStack {
+                                        if let r = realizedSummary {
+                                            StatCell(title: "已实现损益", value: Fmt.signedYen(r.profit), sub: L("%lld 笔", r.count))
+                                        }
+                                        if dividendYear > 0 {
+                                            StatCell(title: "今年配当", value: Fmt.jpy(dividendYear), sub: L("税后"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Section("本月（\(Fmt.month(thisMonth))）") {
                     let cur = all.first { $0.month == thisMonth } ?? MonthSummary(month: thisMonth)
                     NavigationLink {

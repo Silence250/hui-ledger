@@ -1,0 +1,15 @@
+{
+  "name": "汇账本",
+  "project": "HuiLedger.xcodeproj",
+  "scheme": "HuiLedger",
+  "bundleId": "com.chenxilin.HuiLedger",
+  "team": "YPWZTKS6R7",
+  "ios": true,
+  "mac": "install",
+  "encryption": false,
+  "lastUpload": {
+    "build": "202612060058",
+    "version": "0.5",
+    "at": "2026-12-06T01:01:20"
+  }
+}

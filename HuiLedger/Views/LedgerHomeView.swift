@@ -104,6 +104,9 @@ struct LedgerMonthScreen: View {
                     NavigationLink { LoanHomeView() } label: { Label("还款", systemImage: "creditcard") }
                 }
                 ToolbarItem {
+                    NavigationLink { StockHomeView() } label: { Label("股票", systemImage: "chart.line.uptrend.xyaxis") }
+                }
+                ToolbarItem {
                     NavigationLink { LedgerTrendView() } label: { Label("统计", systemImage: "chart.bar.xaxis") }
                 }
             }
