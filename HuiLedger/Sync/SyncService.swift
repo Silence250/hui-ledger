@@ -44,6 +44,9 @@ final class SyncService: ObservableObject {
     private let queue = DispatchQueue.main
 
     let deviceID: String = {
+        #if DEBUG
+        if let id = UserDefaults.standard.string(forKey: "debugDeviceID") { return id }   // 仅测试用
+        #endif
         if let id = UserDefaults.standard.string(forKey: "syncDeviceID") { return id }
         let id = UUID().uuidString
         UserDefaults.standard.set(id, forKey: "syncDeviceID")
@@ -58,7 +61,23 @@ final class SyncService: ObservableObject {
         #endif
     }()
 
-    private var syncKey: Data? { UserDefaults.standard.data(forKey: Self.keyKey) }
+    private var syncKey: Data? {
+        #if DEBUG
+        // 仅测试用：-debugSyncKey <十六进制> 直接指定同步密钥
+        if let hex = UserDefaults.standard.string(forKey: "debugSyncKey") { return Data(hex: hex) }
+        #endif
+        return UserDefaults.standard.data(forKey: Self.keyKey)
+    }
+
+    /// 仅调试版：把同步过程打印出来（-debugSyncLog YES）
+    nonisolated static func log(_ s: String) {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugSyncLog") {
+            // 用 stderr：stdout 重定向到文件时是全缓冲，进程被 kill 时日志会丢
+            FileHandle.standardError.write(Data(("SYNC " + s + "\n").utf8))
+        }
+        #endif
+    }
 
     // MARK: 启动 / 停止
 
@@ -68,6 +87,14 @@ final class SyncService: ObservableObject {
         #if DEBUG
         // 仅测试用：-debugShowCode YES 启动即显示配对码；-debugPairWith 123456 启动即输入配对码
         if UserDefaults.standard.bool(forKey: "debugShowCode") { beginShowingCode() }
+        // 仅测试用：-debugSyncTick 5 每 5 秒同步一次（-debugSyncManual YES 时不管 deviceID 大小都发起）
+        if let t = Double(UserDefaults.standard.string(forKey: "debugSyncTick") ?? ""), t > 0 {
+            let manual = UserDefaults.standard.bool(forKey: "debugSyncManual")
+            Task { while true {
+                try? await Task.sleep(nanoseconds: UInt64(t * 1_000_000_000))
+                await syncNow(manual: manual)
+            } }
+        }
         if let c = UserDefaults.standard.string(forKey: "debugPairWith") { pair(code: c) }
         #endif
     }
@@ -118,10 +145,12 @@ final class SyncService: ObservableObject {
         found.sort { $0.name < $1.name }
         let isNew = Set(found.map(\.id)) != Set(peers.map(\.id))
         peers = found
+        Self.log("peers=" + found.map { "\($0.name)(\($0.id.prefix(6)))" }.joined(separator: ","))
         if found.isEmpty {
             if !syncing { status = L("正在寻找同一 Wi-Fi 下的设备…") }
-        } else if isNew {
-            scheduleSync(after: 1)
+        } else {
+            // 不管是不是刚发现的都要同步：对方可能刚从后台回来，但它那边不会再触发一次
+            scheduleSync(after: isNew ? 0.8 : 1.5)
         }
     }
 
@@ -134,36 +163,85 @@ final class SyncService: ObservableObject {
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            await self?.syncNow(manual: false)
+            await self?.autoSync()
         }
     }
 
-    /// 和所有找到的设备同步。自动触发时只由 deviceID 较小的一方发起；手动点按钮时总是发起。
-    func syncNow(manual: Bool = true) async {
-        guard let key = syncKey, let ctx = container?.mainContext, !syncing else { return }
+    /// 自动同步：发现设备、回到前台、本机数据改动后都会走这里。
+    /// 两台都开着时会互相「抢着」发起，所以约定 ID 小的一方先发起；大的一方等两秒还没动静就自己发起
+    /// （对方可能在后台、或者它那边没触发同步），这样谁先动都能很快同步上。
+    private func autoSync() async {
+        guard isPaired, !peers.isEmpty, !syncing else { return }
+        if Date().timeIntervalSince(lastAutoSync) < 1.5 { return }   // 刚同步过就别重复
+        lastAutoSync = Date()
+        if peers.contains(where: { shortID < $0.id }) {
+            await syncNow(manual: false)
+        } else {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !syncing, Date().timeIntervalSince(lastSync ?? .distantPast) > 3 else { return }
+            await syncNow(manual: true, automatic: true)
+        }
+    }
+
+    private var lastAutoSync = Date.distantPast
+    /// 自动发起的同步失败后重试次数（网络刚连上时第一次常常连不上）
+    private var autoRetry = 0
+
+    /// 和找到的设备同步。自动触发时只由 deviceID 较小的一方发起；手动点按钮时总是发起。
+    func syncNow(manual: Bool = true, automatic: Bool = false) async {
+        guard let key = syncKey, let ctx = container?.mainContext, !syncing else {
+            Self.log("syncNow skipped paired=\(syncKey != nil) container=\(container != nil) syncing=\(syncing)")
+            return
+        }
         let targets = manual ? peers : peers.filter { shortID < $0.id }
+        Self.log("syncNow manual=\(manual) targets=\(targets.count)")
         guard !targets.isEmpty else {
             if manual { status = peers.isEmpty ? L("没有找到其他设备。请确认两台设备连着同一个 Wi-Fi，并且都打开了汇账本。") : status }
             return
         }
         syncing = true
-        defer { syncing = false }
+        defer { syncing = false; lastAutoSync = Date() }
+        var done = 0
+        var firstError: String?
         for p in targets {
             status = L("正在和「%@」同步…", p.name)
+            let conn = NWConnection(to: p.endpoint, using: Self.parameters(secret: key))
+            defer { conn.cancel() }
             do {
-                let conn = NWConnection(to: p.endpoint, using: Self.parameters(secret: key))
-                try await Self.ready(conn, queue: queue)
-                defer { conn.cancel() }
-                let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
-                try await Self.send(conn, try Self.encode(mine))
-                let theirs = try Self.decode(try await Self.receive(conn))
-                try? await Self.send(conn, Data([1]))   // 告诉对方收到了
-                let n = try SyncStore.merge(theirs, into: ctx)
-                finished(with: p.name, changed: n)
+                let n = try await Self.withTimeout(12) { [weak self] in
+                    guard let self else { throw SyncError.closed }
+                    return try await self.sync(conn, ctx: ctx)
+                }
+                done += 1
+                lastSync = Date()
+                UserDefaults.standard.set(lastSync, forKey: "syncLastDate")
+                status = n > 0 ? L("已和「%@」同步，更新了 %lld 条", p.name, n) : L("已和「%@」同步，数据一致", p.name)
+                Self.log("sync ok \(p.name) changed=\(n)")
             } catch {
-                status = L("和「%@」同步失败：%@", p.name, error.localizedDescription)
+                if firstError == nil { firstError = Self.message(for: error) }
+                Self.log("sync fail \(p.name): \(error)")
             }
         }
+        if done == 0, let e = firstError {
+            status = L("同步失败：%@", e)
+            // 自动发起的：过几秒再试一次（第一次常常是连接还没建立好）
+            if automatic, autoRetry < 3 {
+                autoRetry += 1
+                scheduleSync(after: 4)
+            }
+        } else {
+            autoRetry = 0
+        }
+    }
+
+    /// 和一台设备走一遍：发自己的数据 → 收对方的数据 → 合并
+    private func sync(_ conn: NWConnection, ctx: ModelContext) async throws -> Int {
+        try await Self.ready(conn, queue: queue)
+        let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
+        try await Self.send(conn, try Self.encode(mine))
+        let theirs = try Self.decode(try await Self.receive(conn))
+        try? await Self.send(conn, Data([1]))   // 告诉对方收到了
+        return try SyncStore.merge(theirs, into: ctx)
     }
 
     /// 对方发起的同步：收下对方数据 → 合并 → 回传自己的数据
@@ -173,17 +251,25 @@ final class SyncService: ObservableObject {
             defer { conn.cancel() }
             do {
                 try await Self.ready(conn, queue: queue)
-                let theirs = try Self.decode(try await Self.receive(conn))
+                let theirs = try Self.decode(try await Self.withTimeout(45) { try await Self.receive(conn) })
                 let n = try SyncStore.merge(theirs, into: ctx)
                 let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
                 try await Self.send(conn, try Self.encode(mine))
                 // 等对方收完再断开
                 _ = try? await Self.receiveRaw(conn, count: 1)
                 finished(with: theirs.deviceName, changed: n)
+                Self.log("accept ok \(theirs.deviceName) changed=\(n)")
             } catch {
                 status = L("同步失败：%@", error.localizedDescription)
+                Self.log("accept fail: \(error)")
             }
         }
+    }
+
+    /// 超时/被取消都说成「连接超时」，比英文的 CancellationError 好懂
+    private static func message(for error: Error) -> String {
+        if error is CancellationError { return SyncError.timeout.localizedDescription }
+        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 
     private func finished(with name: String, changed: Int) {
@@ -314,12 +400,27 @@ final class SyncService: ObservableObject {
     // MARK: 网络工具
 
     enum SyncError: LocalizedError {
-        case closed, badData
+        case closed, badData, timeout
         var errorDescription: String? {
             switch self {
             case .closed: L("连接断开了")
             case .badData: L("收到的数据有误")
+            case .timeout: L("连接超时。请确认两台设备在同一个 Wi-Fi，另一台已打开汇账本")
             }
+        }
+    }
+
+    /// 给一个等待加个上限：Network 框架的连接可能一直停在「正在连接」，没有超时就会把同步卡死
+    private static func withTimeout<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await work() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                throw SyncError.timeout
+            }
+            let r = try await group.next()!
+            group.cancelAll()
+            return r
         }
     }
 
@@ -377,19 +478,30 @@ final class SyncService: ObservableObject {
         return try JSONDecoder().decode(SyncSnapshot.self, from: json)
     }
 
-    private static func ready(_ conn: NWConnection, queue: DispatchQueue) async throws {
+    /// 等到连接可用。`.waiting` 是暂时的（比如正在等同一 Wi-Fi），要等它自己恢复，不能当成失败；
+    /// 但也不能无限等，超过 10 秒就算超时。
+    private static func ready(_ conn: NWConnection, queue: DispatchQueue, timeout: Double = 6) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             var done = false
-            conn.stateUpdateHandler = { s in
+            let finish: (Result<Void, Error>) -> Void = { r in
                 guard !done else { return }
+                done = true
+                switch r {
+                case .success: cont.resume()
+                case .failure(let e): conn.cancel(); cont.resume(throwing: e)
+                }
+            }
+            conn.stateUpdateHandler = { s in
                 switch s {
-                case .ready: done = true; cont.resume()
-                case .failed(let e), .waiting(let e): done = true; conn.cancel(); cont.resume(throwing: e)
-                case .cancelled: done = true; cont.resume(throwing: SyncError.closed)
+                case .ready: finish(.success(()))
+                case .failed(let e): finish(.failure(e))
+                case .waiting(let e): log("连接等待中：\(e.localizedDescription)")
+                case .cancelled: finish(.failure(SyncError.closed))
                 default: break
                 }
             }
             conn.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) { finish(.failure(SyncError.timeout)) }
         }
     }
 
@@ -397,10 +509,12 @@ final class SyncService: ObservableObject {
     private static func send(_ conn: NWConnection, _ data: Data) async throws {
         var len = UInt32(data.count).bigEndian
         let packet = Data(bytes: &len, count: 4) + data
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            conn.send(content: packet, completion: .contentProcessed { e in
-                if let e { cont.resume(throwing: e) } else { cont.resume() }
-            })
+        try await withTimeout(20) {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                conn.send(content: packet, completion: .contentProcessed { e in
+                    if let e { cont.resume(throwing: e) } else { cont.resume() }
+                })
+            }
         }
     }
 
@@ -412,18 +526,35 @@ final class SyncService: ObservableObject {
     }
 
     private static func receiveRaw(_ conn: NWConnection, count: Int) async throws -> Data {
-        var buf = Data()
-        while buf.count < count {
-            let chunk: Data = try await withCheckedThrowingContinuation { cont in
-                conn.receive(minimumIncompleteLength: 1, maximumLength: count - buf.count) { data, _, isComplete, error in
-                    if let error { cont.resume(throwing: error) }
-                    else if let data, !data.isEmpty { cont.resume(returning: data) }
-                    else if isComplete { cont.resume(throwing: SyncError.closed) }
-                    else { cont.resume(returning: Data()) }
+        try await withTimeout(30) {
+            var buf = Data()
+            while buf.count < count {
+                let chunk: Data = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
+                    conn.receive(minimumIncompleteLength: 1, maximumLength: count - buf.count) { data, _, isComplete, error in
+                        if let error { cont.resume(throwing: error) }
+                        else if let data, !data.isEmpty { cont.resume(returning: data) }
+                        else if isComplete { cont.resume(throwing: SyncError.closed) }
+                        else { cont.resume(returning: Data()) }
+                    }
                 }
+                buf.append(chunk)
             }
-            buf.append(chunk)
+            return buf
         }
-        return buf
     }
 }
+
+#if DEBUG
+extension Data {
+    /// 仅测试用：把十六进制字符串变成密钥
+    init(hex: String) {
+        var d = Data(); var i = hex.startIndex
+        while i < hex.endIndex {
+            let j = hex.index(i, offsetBy: 2, limitedBy: hex.endIndex) ?? hex.endIndex
+            d.append(UInt8(hex[i..<j], radix: 16) ?? 0)
+            i = j
+        }
+        self = d
+    }
+}
+#endif

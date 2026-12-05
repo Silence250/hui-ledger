@@ -41,7 +41,7 @@ struct RootView: View {
                 NotificationService.rescheduleRepaymentReminders(loans: loans, daysBefore: daysBefore)
                 // 回到前台时重新开始寻找设备（iPhone 在后台时网络会被系统暂停）
                 SyncService.shared.start()
-                SyncService.shared.scheduleSync(after: 2)
+                SyncService.shared.scheduleSync(after: 0.5)
             }
             #if os(iOS)
             if phase == .background { RateChecker.schedule() }

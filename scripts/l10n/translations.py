@@ -548,3 +548,14 @@ T.update({
     "这些截图里没有「2025 年」这样的年份标题，也和其他截图对不上。看一下金额和日期，选对年份再保存；整屏一起改。": ("これらのスクショには「2025年」のような年の見出しがなく、他のスクショとも重なりません。金額と日付を見て年を選んでから保存してください（1枚まとめて変わります）。", "These screenshots have no year header like \"2025\" and don't overlap with the others. Check the amounts and dates and pick the year before saving; it applies to the whole screenshot."),
     "这几屏没拍到年份，请选一下": ("年が写っていない画面があります", "Some screenshots are missing the year"),
 })
+
+T.update({
+    "连接超时。请确认两台设备在同一个 Wi-Fi，另一台已打开汇账本": ("接続がタイムアウトしました。2台が同じ Wi-Fi にいて、もう一方でアプリが開いているか確認してください。", "Connection timed out. Check that both devices are on the same Wi-Fi and the other one has the app open."),
+})
+
+T.update({
+    "%lld 个月有支出": ("支出があった月 %lld か月", "%lld months with spending"),
+    "%lld 年有支出": ("支出があった年 %lld 年", "%lld years with spending"),
+    "全年支出": ("年間支出", "Year's spending"),
+    "点年份看那一年的每月明细": ("年をタップするとその年の月別明細が見られます", "Tap a year to see its monthly breakdown"),
+})

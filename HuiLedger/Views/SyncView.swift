@@ -81,6 +81,7 @@ struct SyncView: View {
         }
         .sheetForm(minHeight: 520)
         .navigationTitle("局域网同步")
+        .onAppear { sync.scheduleSync(after: 0.2) }   // 一打开这一页就同步一次
         .onDisappear { sync.cancelPairing() }
         .confirmationDialog("取消配对？", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("取消配对", role: .destructive) { sync.unpair() }

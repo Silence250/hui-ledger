@@ -52,7 +52,15 @@ private struct LoansPage: View {
             } else {
                 Section {
                     HStack {
-                        StatCell(title: "总共还剩", value: Fmt.cny(open.reduce(0) { $0 + $1.remainingCNY }))
+                        StatCell(title: "总共还剩", value: Fmt.cny(open.reduce(0) { $0 + $1.remainingCNY }),
+                                 sub: L("%lld 笔未还清", open.count))
+                        if let next = UpcomingMonthsSection.plan(open, months: 1).first {
+                            StatCell(title: "下一期要还合计", value: Fmt.cny(next.total))
+                        } else {
+                            StatCell(title: "下一期要还合计", value: "-")
+                        }
+                    }
+                    HStack {
                         StatCell(title: "已还", value: Fmt.cny(loans.reduce(0) { $0 + $1.paidCNY }))
                         let interest = loans.compactMap(\.interestEstimate).reduce(0, +)
                         if loans.contains(where: { $0.interestEstimate != nil }) {

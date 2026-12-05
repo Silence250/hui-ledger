@@ -35,14 +35,19 @@ struct LedgerTotals {
 
 struct LedgerView: View {
     @State private var debugLoans = false
+    @State private var debugTrend = false
     var body: some View {
         NavigationStack {
             LedgerMonthScreen(month: Stats.monthStart(Date()), isHome: true)
                 .navigationDestination(isPresented: $debugLoans) { LoanHomeView() }
+                .navigationDestination(isPresented: $debugTrend) { LedgerTrendView() }
         }
         #if DEBUG
         // 仅调试版：-demoLoans YES 启动后直接打开「借款与还款」（配合 -demoLoan 打开某笔详情，截图检查用）
-        .onAppear { if UserDefaults.standard.bool(forKey: "demoLoans") { debugLoans = true } }
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "demoLoans") { debugLoans = true }
+            if UserDefaults.standard.bool(forKey: "demoTrend") { debugTrend = true }
+        }
         #endif
     }
 }
@@ -222,6 +227,7 @@ struct LedgerTrendView: View {
     @State private var startIndex = 0           // 图表最左边是第几个月（从第一笔记录的月份数起）
     @State private var dragBase: Int?
     @State private var openMonth: Date?
+    @State private var openYear: YearRef?
     @State private var hoverDate: Date?         // Mac 鼠标悬停的月份/年份
     @State private var pieYear = -1             // 分类占比看哪一年：0 = 全部年份，-1 = 还没选（打开时选最近一年）
 
@@ -237,9 +243,13 @@ struct LedgerTrendView: View {
         let expenses = all.filter { $0.isExpense && $0.currency == currency }
         let monthly = Self.monthly(expenses)
         let yearly = Self.yearly(expenses)
-        let points = mode == 0 ? monthly : yearly
+        // 按月时只统计图上正在显示的那一段（拖滑块、换「半年/1年/3年」都会跟着变）；按年时是全部年份
+        let win = self.window(monthly)
+        let points = mode == 0 ? win.items : yearly
         let nonZero = points.filter { $0.count > 0 }
         let maxP = points.max { $0.total < $1.total }
+        let avgTitle: LocalizedStringKey = mode == 0 ? "月平均" : "年平均"
+        let maxTitle: LocalizedStringKey = mode == 0 ? "花得最多的月" : "花得最多的年"
 
         AppList {
             Section {
@@ -261,10 +271,11 @@ struct LedgerTrendView: View {
 
             Section {
                 HStack {
-                    StatCell(title: mode == 0 ? "月平均" : "年平均",
-                             value: Fmt.money(nonZero.isEmpty ? 0 : nonZero.reduce(0) { $0 + $1.total } / Double(nonZero.count), currency))
+                    StatCell(title: avgTitle,
+                             value: Fmt.money(nonZero.isEmpty ? 0 : nonZero.reduce(0) { $0 + $1.total } / Double(nonZero.count), currency),
+                             sub: mode == 0 ? L("%lld 个月有支出", nonZero.count) : L("%lld 年有支出", nonZero.count))
                     if let m = maxP, m.total > 0 {
-                        StatCell(title: mode == 0 ? "花得最多的月" : "花得最多的年",
+                        StatCell(title: maxTitle,
                                  value: mode == 0 ? Fmt.month(m.date) : Fmt.year(cal.component(.year, from: m.date)),
                                  sub: Fmt.money(m.total, currency))
                     }
@@ -272,7 +283,7 @@ struct LedgerTrendView: View {
                 if points.isEmpty {
                     Text("没有\(currency == "JPY" ? "日元" : "人民币")支出记录").foregroundStyle(.secondary)
                 } else if mode == 0 {
-                    monthChart(points)
+                    monthChart(monthly)
                 } else {
                     yearChart(points)
                 }
@@ -294,9 +305,10 @@ struct LedgerTrendView: View {
             }
 
             Section(mode == 0 ? "每月明细（点开看每天）" : "每年明细（点开看这一年的每月）") {
+                // 按月时只列图上这一段（跟着滑块和「半年/1年/3年」变），按年时列全部年份
                 ForEach(points.filter { $0.count > 0 }.reversed()) { p in
                     Button {
-                        if mode == 0 { openMonth = p.date } else { jumpToYear(p.date) }
+                        if mode == 0 { openMonth = p.date } else { openYear = YearRef(year: cal.component(.year, from: p.date)) }
                     } label: {
                         HStack {
                             Text(mode == 0 ? Fmt.month(p.date) : Fmt.year(cal.component(.year, from: p.date)))
@@ -318,6 +330,19 @@ struct LedgerTrendView: View {
         .navigationDestination(item: $openMonth) { m in
             LedgerMonthScreen(month: m, isHome: false)
         }
+        .navigationDestination(item: $openYear) { y in
+            LedgerYearScreen(year: y.year, currency: currency)
+        }
+        #if DEBUG
+        // 仅调试版：-demoYearMode YES 直接看「按年」；-demoYear 2024 直接打开那一年的明细（截图检查用）
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "demoYearMode") { mode = 1 }
+            if let s = UserDefaults.standard.string(forKey: "demoYear"), let y = Int(s), y > 2000 {
+                mode = 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { openYear = YearRef(year: y) }
+            }
+        }
+        #endif
         .onAppear {
             scrollToEnd(monthly)
             if pieYear == -1, let last = yearly.last(where: { $0.count > 0 }) { pieYear = cal.component(.year, from: last.date) }
@@ -328,6 +353,28 @@ struct LedgerTrendView: View {
                 pieYear = Calendar.current.component(.year, from: last.date)
             }
         }
+    }
+
+    // MARK: 正在显示的时间段
+
+    private struct Window {
+        var items: [Point] = []
+        var start = 0
+        var vis = 0
+        var maxStart = 0
+        var rangeText = ""
+    }
+
+    /// 图上正在显示的那几个月（和 monthChart 用的是同一套边界，保证数字和柱子对得上）
+    private func window(_ points: [Point]) -> Window {
+        guard !points.isEmpty else { return Window() }
+        let n = points.count
+        let vis = max(1, min(Int(visibleMonths.rounded()), n))
+        let maxStart = max(0, n - vis)
+        let start = min(max(startIndex, 0), maxStart)
+        let items = Array(points[start..<min(n, start + vis)])
+        let text = "\(Fmt.month(items[0].date)) – \(Fmt.month(items[items.count - 1].date))"
+        return Window(items: items, start: start, vis: vis, maxStart: maxStart, rangeText: text)
     }
 
     // MARK: 按月图表：横向滚动 + 缩放 + 点击跳转
@@ -343,8 +390,17 @@ struct LedgerTrendView: View {
         let yMax = (points.map(\.total).max() ?? 1) * 1.08
 
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(Fmt.month(points[start].date)) – \(Fmt.month(points[min(n - 1, start + vis - 1)].date))")
-                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            // 这一行平时显示正在看的月份范围，按住/悬停柱子时换成那个月的金额。
+            // 提示框固定在图表上方，不会像原来那样画在柱子上、被图表边缘切掉
+            Group {
+                if let p = points.first(where: { $0.date == hoverDate }) {
+                    ChartTip(title: Fmt.month(p.date), amount: Fmt.money(p.total, currency), count: p.count)
+                } else {
+                    Text("\(Fmt.month(points[start].date)) – \(Fmt.month(points[min(n - 1, start + vis - 1)].date))")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .frame(height: 18, alignment: .leading)
 
             #if os(macOS)
             let window = Array(points[start..<min(n, start + vis)])
@@ -352,12 +408,6 @@ struct LedgerTrendView: View {
             Chart(window) { p in
                 BarMark(x: .value("月份", p.date, unit: .month), y: .value("支出", p.total))
                     .foregroundStyle(barColor(p.date, max: maxDate))
-                    .annotation(position: .top, spacing: 4,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        if p.date == hoverDate {
-                            HoverTip(title: Fmt.month(p.date), amount: Fmt.money(p.total, currency), count: p.count)
-                        }
-                    }
             }
             .chartXScale(domain: window.first!.date...domainEnd)
             .chartYScale(domain: 0...yMax)
@@ -401,12 +451,6 @@ struct LedgerTrendView: View {
             Chart(points) { p in
                 BarMark(x: .value("月份", p.date, unit: .month), y: .value("支出", p.total))
                     .foregroundStyle(barColor(p.date, max: maxDate))
-                    .annotation(position: .top, spacing: 4,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        if p.date == hoverDate {
-                            HoverTip(title: Fmt.month(p.date), amount: Fmt.money(p.total, currency), count: p.count)
-                        }
-                    }
             }
             .chartScrollableAxes(.horizontal)
             .chartXVisibleDomain(length: Double(vis) * 30.44 * 86400)
@@ -512,24 +556,30 @@ struct LedgerTrendView: View {
         withAnimation { startIndex = min(max(startIndex + dir * max(vis / 2, 1), 0), maxStart) }
     }
 
-    // MARK: 按年图表：点击跳到该年的按月图
+    // MARK: 按年图表：点击进入那一年的整年明细
 
     @ViewBuilder private func yearChart(_ points: [Point]) -> some View {
         let cal = Calendar.current
         let maxDate = points.max { $0.total < $1.total }?.date
         VStack(alignment: .leading, spacing: 8) {
+            Group {
+                if let p = points.first(where: { $0.date == hoverDate }) {
+                    ChartTip(title: Fmt.year(cal.component(.year, from: p.date)), amount: Fmt.money(p.total, currency), count: p.count)
+                } else {
+                    Text("点年份看那一年的每月明细").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(height: 18, alignment: .leading)
+
             Chart(points) { p in
                 BarMark(x: .value("年份", String(cal.component(.year, from: p.date))), y: .value("支出", p.total))
                     .foregroundStyle(barColor(p.date, max: maxDate))
-                    .annotation(position: .top, spacing: 4,
-                                overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        if p.date == hoverDate {
-                            HoverTip(title: Fmt.year(cal.component(.year, from: p.date)), amount: Fmt.money(p.total, currency), count: p.count)
-                        } else {
-                            Text(AmountChart.short(p.total)).font(.caption2).foregroundStyle(.secondary)
-                        }
+                    .annotation(position: .top, spacing: 2) {
+                        Text(AmountChart.short(p.total)).font(.caption2).foregroundStyle(.secondary)
                     }
             }
+            // 留出一点顶部空白，柱子上的金额标签才不会被图表边缘切掉
+            .chartYScale(domain: 0...(points.map(\.total).max() ?? 1) * 1.18)
             .chartYAxis {
                 AxisMarks { v in
                     AxisGridLine()
@@ -549,7 +599,10 @@ struct LedgerTrendView: View {
                         .gesture(
                             pressToInspect { loc in Self.yearDate(proxy, x: loc.x - origin.x) }
                                 .exclusively(before: SpatialTapGesture().onEnded { v in
-                                    if let d = Self.yearDate(proxy, x: v.location.x - origin.x) { hoverDate = nil; jumpToYear(d) }
+                                    if let d = Self.yearDate(proxy, x: v.location.x - origin.x) {
+                                        hoverDate = nil
+                                        openYear = YearRef(year: cal.component(.year, from: d))
+                                    }
                                 })
                         )
                 }
@@ -582,13 +635,6 @@ struct LedgerTrendView: View {
         case ..<40: return 6
         default: return 12
         }
-    }
-
-    private func jumpToYear(_ d: Date) {
-        mode = 0
-        visibleMonths = 12
-        let pts = Self.monthly(all.filter { $0.isExpense && $0.currency == currency })
-        startIndex = pts.firstIndex { $0.date >= d } ?? 0
     }
 
     private func scrollToEnd(_ points: [Point]) {
@@ -627,22 +673,22 @@ struct LedgerTrendView: View {
     }
 }
 
-/// 鼠标悬停时柱子上方的小提示框
-private struct HoverTip: View {
+/// 图表上方的提示：平时是月份范围，按住/悬停柱子时换成那根的金额。
+/// 放在图表外面（不再画在柱子上），宽度不够时自动缩字，不会被边缘切掉。
+private struct ChartTip: View {
     let title: String
     let amount: String
     let count: Int
     var body: some View {
-        VStack(spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(amount).font(.callout.bold()).monospacedDigit()
-            Text("\(count) 笔").font(.caption2).foregroundStyle(.secondary)
+        HStack(spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            Text(amount).fontWeight(.semibold)
+            Text(L("%lld 笔", count)).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(.background, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
-        .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+        .font(.caption)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 }
 
@@ -665,6 +711,66 @@ private struct MonthAxes: ViewModifier {
                     AxisValueLabel { if let d = v.as(Double.self) { Text(AmountChart.short(d)) } }
                 }
             }
+    }
+}
+
+// MARK: - 某一年的整年明细（按年统计里点年份进来）
+
+struct YearRef: Identifiable, Hashable {
+    let year: Int
+    var id: Int { year }
+}
+
+struct LedgerYearScreen: View {
+    let year: Int
+    let currency: String
+    @Query(sort: \LedgerEntry.date) private var all: [LedgerEntry]
+
+    var body: some View {
+        let cal = Calendar.current
+        let items = all.filter { $0.isExpense && $0.currency == currency && cal.component(.year, from: $0.date) == year }
+        let byMonth = Dictionary(grouping: items) { cal.component(.month, from: $0.date) }
+        let total = items.reduce(0) { $0 + $1.amount }
+        let used = byMonth.filter { !$0.value.isEmpty }
+        let busiest = used.max { a, b in a.value.reduce(0) { $0 + $1.amount } < b.value.reduce(0) { $0 + $1.amount } }
+
+        AppList {
+            Section {
+                HStack {
+                    StatCell(title: "全年支出", value: Fmt.money(total, currency), sub: L("%lld 笔", items.count))
+                    StatCell(title: "月平均", value: Fmt.money(used.isEmpty ? 0 : total / Double(used.count), currency),
+                             sub: L("%lld 个月有支出", used.count))
+                }
+                if let b = busiest {
+                    StatCell(title: "花得最多的月",
+                             value: Fmt.month(cal.date(from: DateComponents(year: year, month: b.key, day: 1))!),
+                             sub: Fmt.money(b.value.reduce(0) { $0 + $1.amount }, currency))
+                }
+            }
+
+            Section("每月明细（点开看每天）") {
+                ForEach((1...12).reversed(), id: \.self) { m in
+                    let list = byMonth[m] ?? []
+                    let t = list.reduce(0) { $0 + $1.amount }
+                    NavigationLink {
+                        LedgerMonthScreen(month: cal.date(from: DateComponents(year: year, month: m, day: 1))!, isHome: false)
+                    } label: {
+                        HStack {
+                            Text(Fmt.month(cal.date(from: DateComponents(year: year, month: m, day: 1))!))
+                            Text(L("%lld 笔", list.count)).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Text(t > 0 ? Fmt.money(t, currency) : "—").monospacedDigit().foregroundStyle(t > 0 ? .primary : .secondary)
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                }
+            }
+        }
+        .navigationTitle(Fmt.year(year))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 

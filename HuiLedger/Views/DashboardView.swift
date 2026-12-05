@@ -6,7 +6,6 @@ struct DashboardView: View {
     @Query(sort: \Exchange.date, order: .reverse) private var exchanges: [Exchange]
     @Query private var repayments: [Repayment]
     @Query private var entries: [LedgerEntry]
-    @Query(filter: #Predicate<Loan> { !$0.isClosed }) private var loans: [Loan]
     @State private var showSettings = false
 
     @State private var period = 0               // 0 按月，1 按年
@@ -61,25 +60,6 @@ struct DashboardView: View {
                     yearlySection(all)
                 }
 
-                if !loans.isEmpty {
-                    Section("借款") {
-                        HStack {
-                            StatCell(title: "还剩", value: Fmt.cny(loans.reduce(0) { $0 + $1.remainingCNY }), sub: L("%lld 笔未还清", loans.count))
-                            let monthly = loans.reduce(0) { $0 + $1.dueAmount() }
-                            StatCell(title: "下一期要还合计", value: monthly > 0 ? Fmt.cny(monthly) : "-")
-                        }
-                        ForEach(upcoming, id: \.0.persistentModelID) { loan, date in
-                            HStack {
-                                Text(loan.name)
-                                Spacer()
-                                Text(Fmt.day(date)).foregroundStyle(.secondary)
-                                if loan.paidThisMonth() {
-                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                                }
-                            }
-                        }
-                    }
-                }
             }
             .navigationTitle("汇账本")
             .toolbar {
@@ -157,10 +137,6 @@ struct DashboardView: View {
         var s = Set(all.map { cal.component(.year, from: $0.month) })
         s.insert(cal.component(.year, from: Date()))
         return s.sorted(by: >)
-    }
-
-    private var upcoming: [(Loan, Date)] {
-        loans.compactMap { l in l.nextDueDate().map { (l, $0) } }.sorted { $0.1 < $1.1 }
     }
 }
 

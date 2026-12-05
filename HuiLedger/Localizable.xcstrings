@@ -177,6 +177,28 @@
         }
       }
     },
+    "%lld 个月有支出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个月有支出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出があった月 %lld か月"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld months with spending"
+          }
+        }
+      }
+    },
     "%lld 号": {
       "localizations": {
         "zh-Hans": {
@@ -217,6 +239,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld-day notice: \"%2$@\" is due soon%3$@. Remember to exchange CNY in advance"
+          }
+        }
+      }
+    },
+    "%lld 年有支出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 年有支出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支出があった年 %lld 年"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld years with spending"
           }
         }
       }
@@ -2247,6 +2291,28 @@
         }
       }
     },
+    "全年支出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全年支出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年間支出"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Year's spending"
+          }
+        }
+      }
+    },
     "全部 %lld 期": {
       "localizations": {
         "zh-Hans": {
@@ -3607,28 +3673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Period"
-          }
-        }
-      }
-    },
-    "和「%@」同步失败：%@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "和「%@」同步失败：%@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%1$@」との同期に失敗しました：%2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync with \"%1$@\" failed: %2$@"
           }
         }
       }
@@ -7285,6 +7329,28 @@
         }
       }
     },
+    "点年份看那一年的每月明细": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点年份看那一年的每月明细"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "年をタップするとその年の月別明細が見られます"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a year to see its monthly breakdown"
+          }
+        }
+      }
+    },
     "烂账损失": {
       "localizations": {
         "zh-Hans": {
@@ -9527,6 +9593,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Connection lost"
+          }
+        }
+      }
+    },
+    "连接超时。请确认两台设备在同一个 Wi-Fi，另一台已打开汇账本": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接超时。请确认两台设备在同一个 Wi-Fi，另一台已打开汇账本"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続がタイムアウトしました。2台が同じ Wi-Fi にいて、もう一方でアプリが開いているか確認してください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection timed out. Check that both devices are on the same Wi-Fi and the other one has the app open."
           }
         }
       }

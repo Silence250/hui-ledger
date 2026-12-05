@@ -205,8 +205,10 @@ extension LedgerEntry: SyncModel {
 
 @MainActor
 enum SyncStore {
-    /// 正在写入对方发来的数据：这时不要自动改修改时间、不要生成删除记录
-    static var applyingRemote = false
+    /// 正在写入对方发来的数据：这时不要自动改修改时间、不要生成删除记录。
+    /// 用计数而不是布尔值：两台同时发起同步时两个合并可能交叠
+    private static var applyingDepth = 0
+    static var applyingRemote: Bool { applyingDepth > 0 }
 
     /// 老数据（加同步功能之前存的）补上 uid
     static func backfill(_ ctx: ModelContext) {
@@ -238,8 +240,8 @@ enum SyncStore {
     /// 把对方的快照合并进本机，返回有变化的条数
     @discardableResult
     static func merge(_ s: SyncSnapshot, into ctx: ModelContext) throws -> Int {
-        applyingRemote = true
-        defer { applyingRemote = false }
+        applyingDepth += 1
+        defer { applyingDepth -= 1 }
 
         // 删除记录：两边取较晚的
         var tombs: [String: Date] = [:]
