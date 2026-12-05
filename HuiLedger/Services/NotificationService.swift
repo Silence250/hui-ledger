@@ -18,17 +18,18 @@ enum NotificationService {
                 for n in 0..<3 {
                     guard let due = Loan.nextDate(day: loan.dueDay, after: cursor) else { break }
                     cursor = cal.date(byAdding: .day, value: 1, to: due)!
-                    let amount = loan.monthlyCNY > 0 ? "，约 \(Fmt.cny(loan.monthlyCNY))" : ""
-                    var fires: [(Date, String)] = [(due, "今天是「\(loan.name)」的还款日\(amount)")]
+                    let dueAmt = loan.dueAmount(on: due)
+                    let amount = dueAmt > 0 ? L("，约 %@", Fmt.cny(dueAmt)) : ""
+                    var fires: [(Date, String)] = [(due, L("今天是「%@」的还款日%@", loan.name, amount))]
                     if daysBefore > 0, let pre = cal.date(byAdding: .day, value: -daysBefore, to: due) {
-                        fires.append((pre, "\(daysBefore) 天后要还「\(loan.name)」\(amount)，记得提前换好人民币"))
+                        fires.append((pre, L("%lld 天后要还「%@」%@，记得提前换好人民币", daysBefore, loan.name, amount)))
                     }
                     for (i, (day, body)) in fires.enumerated() {
                         var c = cal.dateComponents([.year, .month, .day], from: day)
                         c.hour = 9
                         guard let fireDate = cal.date(from: c), fireDate > Date() else { continue }
                         let content = UNMutableNotificationContent()
-                        content.title = "还款提醒"
+                        content.title = L("还款提醒")
                         content.body = body
                         content.sound = .default
                         let trigger = UNCalendarNotificationTrigger(dateMatching: c, repeats: false)
@@ -49,8 +50,8 @@ enum NotificationService {
         UserDefaults.standard.set(today, forKey: key)
 
         let content = UNMutableNotificationContent()
-        content.title = "汇率到目标了"
-        content.body = "现在 1 元 = \(Fmt.rate(current)) 日元，已经达到你设的 \(Fmt.rate(target))，可以去 Revolut 换了"
+        content.title = L("汇率到目标了")
+        content.body = L("现在 1 元 = %@ 日元，已经达到你设的 %@，可以去 Revolut 换了", Fmt.rate(current), Fmt.rate(target))
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "rate-\(today)", content: content, trigger: nil))
     }

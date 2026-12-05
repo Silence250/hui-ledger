@@ -6,10 +6,12 @@ import ImageIO
 /// 用苹果自带的 Vision 在本机识别截图文字（离线，不上传）。
 /// 返回按"行"整理好的文字：同一水平线上的左右两段会合并成一行，用两个空格隔开。
 enum OCRService {
-    static func recognizeLines(in image: CGImage) throws -> [String] {
+    /// languages：默认日文优先（Revolut 日文界面）；中国的借款 App 截图用 chinese，否则「还」会被认成日文汉字
+    static let chinese = ["zh-Hans", "en-US"]
+    static func recognizeLines(in image: CGImage, languages: [String] = ["ja-JP", "zh-Hans", "en-US"]) throws -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["ja-JP", "zh-Hans", "en-US"]
+        request.recognitionLanguages = languages
         request.usesLanguageCorrection = false   // 关掉纠错，避免数字被"纠正"
 
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -21,12 +23,12 @@ enum OCRService {
         return groupIntoRows(observations)
     }
 
-    static func recognizeLines(imageData: Data) throws -> [String] {
+    static func recognizeLines(imageData: Data, languages: [String] = ["ja-JP", "zh-Hans", "en-US"]) throws -> [String] {
         guard let src = CGImageSourceCreateWithData(imageData as CFData, nil),
               let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
-            throw NSError(domain: "OCR", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法读取图片"])
+            throw NSError(domain: "OCR", code: 1, userInfo: [NSLocalizedDescriptionKey: L("无法读取图片")])
         }
-        return try recognizeLines(in: img)
+        return try recognizeLines(in: img, languages: languages)
     }
 
     /// Vision 坐标原点在左下角。按中心 y 从上到下排序，y 接近的合成一行。

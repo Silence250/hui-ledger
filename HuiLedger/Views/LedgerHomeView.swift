@@ -28,16 +28,22 @@ struct LedgerTotals {
     var mainIncome: Double { income[main] ?? 0 }
 
     func expenseText() -> String { Fmt.money(mainExpense, main) }
-    func otherExpenseNote() -> String? { otherExpense > 0 ? "另 " + Fmt.money(otherExpense, other) : nil }
+    func otherExpenseNote() -> String? { otherExpense > 0 ? L("另 %@", Fmt.money(otherExpense, other)) : nil }
 }
 
 // MARK: - 记账首页：默认显示当月明细，右上角「统计」进入走势图
 
 struct LedgerView: View {
+    @State private var debugLoans = false
     var body: some View {
         NavigationStack {
             LedgerMonthScreen(month: Stats.monthStart(Date()), isHome: true)
+                .navigationDestination(isPresented: $debugLoans) { LoanHomeView() }
         }
+        #if DEBUG
+        // 仅调试版：-demoLoans YES 启动后直接打开「借款与还款」（配合 -demoLoan 打开某笔详情，截图检查用）
+        .onAppear { if UserDefaults.standard.bool(forKey: "demoLoans") { debugLoans = true } }
+        #endif
     }
 }
 
@@ -49,7 +55,6 @@ struct LedgerMonthScreen: View {
     @State private var adding = false
     @State private var editing: LedgerEntry?
     @State private var search = ""
-    @State private var showImport = false
     @State private var showPicker = false
 
     var body: some View {
@@ -57,7 +62,7 @@ struct LedgerMonthScreen: View {
             if !search.isEmpty {
                 LedgerSearchList(search: search, editing: $editing)
             } else {
-                LedgerMonthPage(month: month, editing: $editing, showImport: $showImport)
+                LedgerMonthPage(month: month, editing: $editing)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -91,19 +96,16 @@ struct LedgerMonthScreen: View {
         .toolbar {
             if isHome {
                 ToolbarItem {
-                    NavigationLink { LedgerTrendView() } label: { Label("统计", systemImage: "chart.bar.xaxis") }
+                    NavigationLink { LoanHomeView() } label: { Label("还款", systemImage: "creditcard") }
                 }
                 ToolbarItem {
-                    Menu {
-                        Button { showImport = true } label: { Label("导入随手记数据", systemImage: "square.and.arrow.down") }
-                    } label: { Label("更多", systemImage: "ellipsis.circle") }
+                    NavigationLink { LedgerTrendView() } label: { Label("统计", systemImage: "chart.bar.xaxis") }
                 }
             }
             ToolbarItem { Button { adding = true } label: { Label("记一笔", systemImage: "plus") } }
         }
         .sheet(isPresented: $adding) { LedgerEditView(entry: nil) }
         .sheet(item: $editing) { LedgerEditView(entry: $0) }
-        .sheet(isPresented: $showImport) { MyMoneyImportView() }
         .sheet(isPresented: $showPicker) { MonthPickerSheet(selection: $month) }
     }
 
@@ -118,14 +120,12 @@ private struct LedgerMonthPage: View {
     @Environment(\.modelContext) private var context
     @Query private var entries: [LedgerEntry]
     @Binding var editing: LedgerEntry?
-    @Binding var showImport: Bool
     let month: Date
     @State private var pendingDelete: LedgerEntry?
 
-    init(month: Date, editing: Binding<LedgerEntry?>, showImport: Binding<Bool>) {
+    init(month: Date, editing: Binding<LedgerEntry?>) {
         self.month = month
         _editing = editing
-        _showImport = showImport
         let end = Calendar.current.date(byAdding: .month, value: 1, to: month)!
         _entries = Query(filter: #Predicate<LedgerEntry> { $0.date >= month && $0.date < end },
                          sort: \LedgerEntry.date, order: .reverse)
@@ -144,8 +144,6 @@ private struct LedgerMonthPage: View {
         let maxDay = daily.max { $0.1 < $1.1 }
 
         AppList {
-            ImportHint(showImport: $showImport)
-
             Section {
                 HStack {
                     StatCell(title: "支出", value: t.expenseText(), sub: t.otherExpenseNote())
@@ -155,7 +153,7 @@ private struct LedgerMonthPage: View {
                 HStack {
                     StatCell(title: "日均支出", value: Fmt.money(t.mainExpense / Double(max(1, daysElapsed)), t.main))
                     if let m = maxDay, m.1 > 0 {
-                        StatCell(title: "花得最多的一天", value: "\(cal.component(.month, from: month))月\(m.0)日", sub: Fmt.money(m.1, t.main))
+                        StatCell(title: "花得最多的一天", value: (cal.date(bySetting: .day, value: m.0, of: month) ?? month).formatted(Date.FormatStyle(locale: L10n.locale).month().day()), sub: Fmt.money(m.1, t.main))
                     }
                 }
                 if !daily.isEmpty {
@@ -267,7 +265,7 @@ struct LedgerTrendView: View {
                              value: Fmt.money(nonZero.isEmpty ? 0 : nonZero.reduce(0) { $0 + $1.total } / Double(nonZero.count), currency))
                     if let m = maxP, m.total > 0 {
                         StatCell(title: mode == 0 ? "花得最多的月" : "花得最多的年",
-                                 value: mode == 0 ? Fmt.month(m.date) : "\(cal.component(.year, from: m.date)) 年",
+                                 value: mode == 0 ? Fmt.month(m.date) : Fmt.year(cal.component(.year, from: m.date)),
                                  sub: Fmt.money(m.total, currency))
                     }
                 }
@@ -287,10 +285,10 @@ struct LedgerTrendView: View {
                 Section {
                     Picker("年份", selection: $pieYear) {
                         Text("全部年份").tag(0)
-                        ForEach(Array(years), id: \.self) { y in Text(verbatim: "\(y) 年").tag(y) }
+                        ForEach(Array(years), id: \.self) { y in Text(Fmt.year(y)).tag(y) }
                     }
                 }
-                CategoryPieSection(title: pieYear == 0 ? "分类占比（全部年份）" : "\(pieYear) 年分类占比",
+                CategoryPieSection(title: pieYear == 0 ? "分类占比（全部年份）" : "\(Fmt.year(pieYear)) 分类占比",
                                    entries: pieYear == 0 ? expenses : expenses.filter { cal.component(.year, from: $0.date) == pieYear },
                                    currency: currency)
             }
@@ -301,7 +299,7 @@ struct LedgerTrendView: View {
                         if mode == 0 { openMonth = p.date } else { jumpToYear(p.date) }
                     } label: {
                         HStack {
-                            Text(mode == 0 ? Fmt.month(p.date) : "\(cal.component(.year, from: p.date)) 年")
+                            Text(mode == 0 ? Fmt.month(p.date) : Fmt.year(cal.component(.year, from: p.date)))
                             Text("\(p.count) 笔").font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             Text(Fmt.money(p.total, currency)).monospacedDigit()
@@ -473,7 +471,7 @@ struct LedgerTrendView: View {
             HStack {
                 Text("显示").font(.caption).foregroundStyle(.secondary)
                 ForEach([(6.0, "半年"), (12.0, "1年"), (36.0, "3年"), (Double(n), "全部")], id: \.1) { len, title in
-                    Button(title) { withAnimation { visibleMonths = max(len, 3); scrollToEnd(points) } }
+                    Button(LocalizedStringKey(title)) { withAnimation { visibleMonths = max(len, 3); scrollToEnd(points) } }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .tint(abs(visibleMonths - len) < 0.5 ? .accentColor : .gray)
@@ -526,7 +524,7 @@ struct LedgerTrendView: View {
                     .annotation(position: .top, spacing: 4,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         if p.date == hoverDate {
-                            HoverTip(title: "\(cal.component(.year, from: p.date)) 年", amount: Fmt.money(p.total, currency), count: p.count)
+                            HoverTip(title: Fmt.year(cal.component(.year, from: p.date)), amount: Fmt.money(p.total, currency), count: p.count)
                         } else {
                             Text(AmountChart.short(p.total)).font(.caption2).foregroundStyle(.secondary)
                         }
@@ -574,7 +572,7 @@ struct LedgerTrendView: View {
     /// 横轴标签：1 月显示年份，其它显示月份
     static func monthLabel(_ d: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month], from: d)
-        return c.month == 1 ? "\(c.year! % 100)年" : "\(c.month!)月"
+        return c.month == 1 ? L("%@年", String(format: "%02d", c.year! % 100)) : Fmt.monthOnly(d)
     }
 
     private var labelStride: Int {
@@ -689,7 +687,7 @@ private struct LedgerSearchList: View {
         AppPlainList {
             Section {
                 HStack {
-                    StatCell(title: "找到", value: "\(t.count) 笔")
+                    StatCell(title: "找到", value: L("%lld 笔", t.count))
                     StatCell(title: "支出合计", value: t.expenseText(), sub: t.otherExpenseNote())
                 }
             }
@@ -730,7 +728,7 @@ struct MonthPickerSheet: View {
                     Button { year -= 1 } label: { Image(systemName: "chevron.left").padding(8) }
                         .disabled(year <= firstYear)
                     Picker("年份", selection: $year) {
-                        ForEach((min(firstYear, thisYear)...thisYear).reversed(), id: \.self) { Text(String($0) + " 年").tag($0) }
+                        ForEach((min(firstYear, thisYear)...thisYear).reversed(), id: \.self) { Text(Fmt.year($0)).tag($0) }
                     }
                     .labelsHidden()
                     .fixedSize()
@@ -782,7 +780,7 @@ struct MonthPickerSheet: View {
     }
 }
 
-// MARK: - 共用的行和导入提示
+// MARK: - 共用的行
 
 private struct LedgerRowButton: View {
     @Environment(\.modelContext) private var context
@@ -795,7 +793,7 @@ private struct LedgerRowButton: View {
         Button { editing = e } label: {
             if showDate {
                 HStack(alignment: .top) {
-                    Text(e.date.formatted(.dateTime.month().day())).font(.caption).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
+                    Text(e.date.formatted(Date.FormatStyle(locale: L10n.locale).month().day())).font(.caption).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
                     LedgerRow(e: e)
                 }
             } else {
@@ -809,27 +807,6 @@ private struct LedgerRowButton: View {
         }
         .swipeActions {
             Button(role: .destructive) { context.delete(e) } label: { Label("删除", systemImage: "trash") }
-        }
-    }
-}
-
-/// 还没导入过随手记时，在列表最上面提示
-private struct ImportHint: View {
-    @Query(filter: #Predicate<LedgerEntry> { $0.sourceKey != "" }) private var imported: [LedgerEntry]
-    @Binding var showImport: Bool
-
-    var body: some View {
-        if imported.isEmpty {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("还没导入随手记的历史数据", systemImage: "tray.and.arrow.down").font(.headline)
-                    Text("选择随手记导出的 mymoney.sqlite 文件，多年的记录会全部导入。重复导入不会产生重复记录。")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Button("导入随手记数据") { showImport = true }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(.vertical, 4)
-            }
         }
     }
 }

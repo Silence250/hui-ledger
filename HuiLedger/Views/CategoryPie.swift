@@ -4,7 +4,7 @@ import Charts
 /// 分类占比：环形图 + 下面的排行（颜色、分类、占比、金额、笔数）
 /// 鼠标点/手指按住扇形，或点下面的某一行，会高亮该分类并在圆心显示它的金额
 struct CategoryPieSection: View {
-    let title: String
+    let title: LocalizedStringKey
     let entries: [LedgerEntry]      // 已经筛选好的：只含支出、同一币种
     let currency: String
     var maxSlices = 9               // 超过的合并成「其余」
@@ -62,7 +62,7 @@ struct CategoryPieSection: View {
                         if let frame = proxy.plotFrame {
                             let r = geo[frame]
                             VStack(spacing: 2) {
-                                Text(current?.name ?? "合计").font(.caption).foregroundStyle(.secondary)
+                                Text(current.map { Fmt.category($0.name) } ?? L("合计")).font(.caption).foregroundStyle(.secondary)
                                 Text(Fmt.money(current?.amount ?? total, currency))
                                     .font(.headline).monospacedDigit()
                                     .minimumScaleFactor(0.6).lineLimit(1)
@@ -94,7 +94,7 @@ struct CategoryPieSection: View {
                     } label: {
                         HStack(spacing: 8) {
                             Circle().fill(CategoryColor.of(s.name)).frame(width: 10, height: 10)
-                            Text(s.name)
+                            Text(Fmt.category(s.name))
                             Text("\(s.count) 笔").font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             Text(Self.percent(s.amount, total))

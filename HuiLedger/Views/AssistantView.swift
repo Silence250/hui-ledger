@@ -145,7 +145,7 @@ struct AssistantView: View {
         if let pts = await RateChecker.check() {
             history = pts
         } else if history.isEmpty {
-            error = "无法获取汇率，请检查网络"
+            error = L("无法获取汇率，请检查网络")
         }
     }
 }

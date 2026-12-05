@@ -45,7 +45,7 @@ struct ExchangeListView: View {
                         let j = items.reduce(0) { $0 + $1.jpyAmount }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(Fmt.month(month)).font(.subheadline.bold())
-                            Text("\(items.count) 笔 · \(Fmt.jpy(j)) 円 → \(Fmt.cny(c)) · 平均 \(Fmt.rate(c > 0 ? j / c : 0))")
+                            Text("\(items.count) 笔 · \(Fmt.yen(j)) → \(Fmt.cny(c)) · 平均 \(Fmt.rate(c > 0 ? j / c : 0))")
                                 .font(.caption).monospacedDigit()
                         }
                     }
@@ -76,12 +76,12 @@ struct ExchangeRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Fmt.cny(e.cnyAmount)).font(.headline).monospacedDigit()
-                Text(e.date.formatted(.dateTime.month().day().hour().minute()))
+                Text(e.date.formatted(Date.FormatStyle(locale: L10n.locale).month().day().hour().minute()))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
-                Text("\(Fmt.jpy(e.jpyAmount)) 円").monospacedDigit()
+                Text(Fmt.yen(e.jpyAmount)).monospacedDigit()
                 Text("1元 = \(Fmt.rate(e.effectiveRate))").font(.caption).foregroundStyle(.secondary)
             }
         }

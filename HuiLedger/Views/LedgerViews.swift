@@ -6,8 +6,8 @@ struct LedgerRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.memo.isEmpty ? e.category : e.memo).lineLimit(1)
-                Text("\(e.category) · \(e.account) · \(e.date.formatted(date: .omitted, time: .shortened))")
+                Text(e.memo.isEmpty ? Fmt.category(e.category) : e.memo).lineLimit(1)
+                Text(verbatim: "\(Fmt.category(e.category)) · \(Fmt.category(e.account)) · \(e.date.formatted(date: .omitted, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -33,7 +33,27 @@ struct LedgerEditView: View {
     @State private var memo = ""
     @State private var date = Date()
     @State private var confirmDelete = false
+    @State private var monthly = false          // 每月固定：今年每个月同一天各记一笔
+    @State private var fromMonth = 1            // 从几月开始
+    @State private var applyToLater = true      // 修改固定开销时，之后月份一起改
     @FocusState private var amountFocused: Bool
+
+    private var cal: Calendar { Calendar.current }
+    /// 固定开销会生成的日期：选中日期所在年份，fromMonth～12 月，每月同一天（小月取月末）
+    private var monthlyDates: [Date] { Self.monthlyDates(from: date, fromMonth: fromMonth) }
+
+    static func monthlyDates(from date: Date, fromMonth: Int) -> [Date] {
+        let cal = Calendar.current
+        let year = cal.component(.year, from: date)
+        let day = cal.component(.day, from: date)
+        let time = cal.dateComponents([.hour, .minute], from: date)
+        return (fromMonth...12).compactMap { m in
+            guard let first = cal.date(from: DateComponents(year: year, month: m, day: 1)),
+                  let days = cal.range(of: .day, in: .month, for: first)?.count else { return nil }
+            return cal.date(from: DateComponents(year: year, month: m, day: min(day, days), hour: time.hour, minute: time.minute))
+        }
+    }
+    private var isSeries: Bool { !(entry?.seriesID.isEmpty ?? true) }
 
     static let expenseCategories = ["餐饮", "超市购物", "咖啡饮料", "交通", "日用品", "一天开销", "房租", "水电网费", "话费", "保险税费", "医疗", "衣服", "网购", "家居数码", "学习", "娱乐", "人情往来", "还款", "其他支出"]
     static let incomeCategories = ["工资", "奖金", "副业", "其他收入"]
@@ -77,7 +97,7 @@ struct LedgerEditView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
                         ForEach(categories, id: \.self) { c in
                             Button { category = c } label: {
-                                Text(c)
+                                Text(Fmt.category(c))
                                     .font(.callout)
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity)
@@ -98,6 +118,33 @@ struct LedgerEditView: View {
                     DatePicker("时间", selection: $date)
                 }
 
+                if entry == nil {
+                    Section {
+                        Toggle("每月固定", isOn: $monthly.animation())
+                        if monthly {
+                            Picker("从几月开始", selection: $fromMonth) {
+                                ForEach(1...12, id: \.self) { m in
+                                    Text(Fmt.monthOnly(cal.date(from: DateComponents(year: 2000, month: m, day: 1))!)).tag(m)
+                                }
+                            }
+                        }
+                    } footer: {
+                        if monthly {
+                            let ds = monthlyDates
+                            Text(L("会在 %@ 到 %@ 的每个月 %lld 日各记一笔，共 %lld 笔。", Fmt.month(ds.first ?? date), Fmt.month(ds.last ?? date),
+                                   cal.component(.day, from: date), ds.count))
+                        } else {
+                            Text("房租、话费这类每月都有的开销，打开后会给今年每个月都记上一笔。")
+                        }
+                    }
+                } else if isSeries {
+                    Section {
+                        Toggle("之后月份的这项也一起改", isOn: $applyToLater)
+                    } footer: {
+                        Text("这是一笔每月固定开销。打开后，金额、分类、备注、账户的修改会同步到之后月份的同一项。")
+                    }
+                }
+
                 if entry != nil {
                     Section {
                         Button("删除这笔记录", role: .destructive) { confirmDelete = true }
@@ -113,10 +160,19 @@ struct LedgerEditView: View {
                     Button("保存") { save(); dismiss() }.disabled((amount ?? 0) <= 0)
                 }
             }
-            .deleteConfirm($confirmDelete) {
-                if let e = entry { context.delete(e) }
-                dismiss()
-            }
+            .confirmationDialog(isSeries ? "这是每月固定开销，要删除哪些？" : "确定删除这笔记录？", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button(isSeries ? "只删这一笔" : "删除", role: .destructive) {
+                    if let e = entry { context.delete(e) }
+                    dismiss()
+                }
+                if isSeries {
+                    Button("删除这一笔和之后的月份", role: .destructive) {
+                        if let e = entry { for x in laterInSeries(e) { context.delete(x) }; context.delete(e) }
+                        dismiss()
+                    }
+                }
+                Button("取消", role: .cancel) {}
+            } message: { Text("删除后无法恢复") }
             .onAppear {
                 if let e = entry {
                     kind = e.kind; amount = e.amount; currency = e.currency; category = e.category
@@ -136,11 +192,32 @@ struct LedgerEditView: View {
         guard let amount, amount > 0 else { return }
         lastCurrency = currency
         if let e = entry {
+            if isSeries && applyToLater {
+                for x in laterInSeries(e) {
+                    x.kind = kind; x.amount = amount; x.currency = currency; x.category = category
+                    x.account = account; x.memo = memo
+                }
+            }
             e.kind = kind; e.amount = amount; e.currency = currency; e.category = category
             e.account = account; e.memo = memo; e.date = date
+        } else if monthly {
+            let series = UUID().uuidString
+            for d in monthlyDates {
+                let x = LedgerEntry(date: d, amount: amount, currency: currency, kind: kind,
+                                    category: category, account: account, memo: memo)
+                x.seriesID = series
+                context.insert(x)
+            }
         } else {
             context.insert(LedgerEntry(date: date, amount: amount, currency: currency, kind: kind,
                                        category: category, account: account, memo: memo))
         }
+    }
+
+    /// 同一项固定开销里、日期在这笔之后的记录
+    private func laterInSeries(_ e: LedgerEntry) -> [LedgerEntry] {
+        let sid = e.seriesID, d = e.date
+        guard !sid.isEmpty else { return [] }
+        return (try? context.fetch(FetchDescriptor<LedgerEntry>(predicate: #Predicate { $0.seriesID == sid && $0.date > d }))) ?? []
     }
 }

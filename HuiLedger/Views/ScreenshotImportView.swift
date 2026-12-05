@@ -80,7 +80,7 @@ struct ScreenshotImportView: View {
 
     private func pasteImages() {
         let datas = Clipboard.imageDatas()
-        if datas.isEmpty { message = "剪贴板里没有图片"; return }
+        if datas.isEmpty { message = L("剪贴板里没有图片"); return }
         Task { await process(datas) }
     }
 
@@ -114,14 +114,17 @@ struct ScreenshotImportView: View {
                              duplicate: dup)
         }
         working = false
-        if parsed.isEmpty { message = "没有识别到兑换信息，请确认是 Revolut 的转账截图" }
+        if parsed.isEmpty { message = L("没有识别到兑换信息，请确认是 Revolut 的转账截图") }
     }
 
     private func save() {
         for r in rows where r.include && r.cny > 0 && r.jpy > 0 {
-            context.insert(Exchange(date: r.date, cnyAmount: r.cny, jpyAmount: r.jpy,
-                                    feeJPY: r.item.feeJPY, quotedRate: r.item.quotedRate ?? 0,
-                                    note: "Revolut → 支付宝", source: "screenshot"))
+            let e = Exchange(date: r.date, cnyAmount: r.cny, jpyAmount: r.jpy,
+                             feeJPY: r.item.feeJPY, quotedRate: r.item.quotedRate ?? 0,
+                             note: L("Revolut → 支付宝"), source: "screenshot")
+            // 用内容生成固定 ID：Mac 和 iPhone 各自识别了同一张截图，同步后也只有一笔
+            e.uid = "revolut:\(Int(r.date.timeIntervalSince1970 / 60)):\(r.cny):\(r.jpy)"
+            context.insert(e)
         }
         dismiss()
     }
@@ -134,11 +137,11 @@ private struct ReviewRowView: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(isOn: $row.include) {
                 HStack {
-                    Text(row.cny > 0 ? Fmt.cny(row.cny) : "人民币金额缺失").font(.headline)
+                    Text(row.cny > 0 ? Fmt.cny(row.cny) : L("人民币金额缺失")).font(.headline)
                     Spacer()
                     if row.duplicate { Tag(text: "已存在", color: .orange) }
                     if !row.item.isComplete { Tag(text: "需补全", color: .red) }
-                    Tag(text: row.item.kind.rawValue, color: .gray)
+                    Tag(text: LocalizedStringKey(row.item.kind.rawValue), color: .gray)
                 }
             }
             DatePicker("时间", selection: $row.date).font(.caption)
@@ -150,7 +153,7 @@ private struct ReviewRowView: View {
             }
             .font(.callout)
             if row.cny > 0 && row.jpy > 0 {
-                Text("实际汇率 1 元 = \(Fmt.rate(row.jpy / row.cny)) 円" + (row.item.quotedRate.map { "（截图显示 \(Fmt.rate($0))）" } ?? ""))
+                Text(L("实际汇率 1 元 = %@ 円", Fmt.rate(row.jpy / row.cny)) + (row.item.quotedRate.map { L("（截图显示 %@）", Fmt.rate($0)) } ?? ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -159,7 +162,7 @@ private struct ReviewRowView: View {
 }
 
 struct Tag: View {
-    let text: String
+    let text: LocalizedStringKey
     let color: Color
     var body: some View {
         Text(text).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)

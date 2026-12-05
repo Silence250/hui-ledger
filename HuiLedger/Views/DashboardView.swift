@@ -8,7 +8,6 @@ struct DashboardView: View {
     @Query private var entries: [LedgerEntry]
     @Query(filter: #Predicate<Loan> { !$0.isClosed }) private var loans: [Loan]
     @State private var showSettings = false
-    @State private var showImport = false
 
     @State private var period = 0               // 0 按月，1 按年
     @State private var year = Calendar.current.component(.year, from: Date())
@@ -23,27 +22,15 @@ struct DashboardView: View {
             let all = months
             let thisMonth = Stats.monthStart(Date())
             AppList {
-                if entries.isEmpty && exchanges.isEmpty {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("先把以前的数据导进来", systemImage: "tray.and.arrow.down").font(.headline)
-                            Text("随手记的 mymoney.sqlite 可以一次导入全部历史记账；Revolut 截图可以在「兑换」里一次选很多张识别。")
-                                .font(.callout).foregroundStyle(.secondary)
-                            Button("导入随手记数据") { showImport = true }.buttonStyle(.borderedProminent)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-
                 Section("本月（\(Fmt.month(thisMonth))）") {
                     let cur = all.first { $0.month == thisMonth } ?? MonthSummary(month: thisMonth)
                     NavigationLink {
                         AppList { MonthCard(s: cur) }.navigationTitle(Fmt.month(thisMonth))
                     } label: {
                         HStack {
-                            StatCell(title: "兑换得到", value: Fmt.cny(cur.exchangeCNY), sub: cur.exchangeCNY > 0 ? "平均 \(Fmt.rate(cur.avgRate))" : nil)
+                            StatCell(title: "兑换得到", value: Fmt.cny(cur.exchangeCNY), sub: cur.exchangeCNY > 0 ? L("平均 %@", Fmt.rate(cur.avgRate)) : nil)
                             StatCell(title: "还款", value: Fmt.cny(cur.repaidCNY))
-                            StatCell(title: "支出", value: Fmt.jpy(cur.expenseJPY) + " 円")
+                            StatCell(title: "支出", value: Fmt.yen(cur.expenseJPY))
                         }
                     }
                 }
@@ -57,7 +44,7 @@ struct DashboardView: View {
                     .labelsHidden()
                     if period == 0 {
                         Picker("年份", selection: $year) {
-                            ForEach(years(all), id: \.self) { Text(String($0) + " 年").tag($0) }
+                            ForEach(years(all), id: \.self) { Text(Fmt.year($0)).tag($0) }
                         }
                     }
                     Picker("图表金额", selection: $unit) {
@@ -77,9 +64,9 @@ struct DashboardView: View {
                 if !loans.isEmpty {
                     Section("借款") {
                         HStack {
-                            StatCell(title: "还剩", value: Fmt.cny(loans.reduce(0) { $0 + $1.remainingCNY }), sub: "\(loans.count) 笔未还清")
-                            let monthly = loans.reduce(0) { $0 + $1.monthlyCNY }
-                            StatCell(title: "每月固定要还", value: monthly > 0 ? Fmt.cny(monthly) : "-")
+                            StatCell(title: "还剩", value: Fmt.cny(loans.reduce(0) { $0 + $1.remainingCNY }), sub: L("%lld 笔未还清", loans.count))
+                            let monthly = loans.reduce(0) { $0 + $1.dueAmount() }
+                            StatCell(title: "下一期要还合计", value: monthly > 0 ? Fmt.cny(monthly) : "-")
                         }
                         ForEach(upcoming, id: \.0.persistentModelID) { loan, date in
                             HStack {
@@ -101,7 +88,6 @@ struct DashboardView: View {
                 }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
-            .sheet(isPresented: $showImport) { MyMoneyImportView() }
         }
     }
 
@@ -129,7 +115,7 @@ struct DashboardView: View {
                 NavigationLink {
                     AppList { MonthCard(s: s) }.navigationTitle(Fmt.month(s.month))
                 } label: {
-                    SummaryRow(title: s.month.formatted(.dateTime.month(.wide)), exchangeJPY: s.exchangeJPY, exchangeCNY: s.exchangeCNY,
+                    SummaryRow(title: s.month.formatted(Date.FormatStyle(locale: L10n.locale).month(.wide)), exchangeJPY: s.exchangeJPY, exchangeCNY: s.exchangeCNY,
                                rate: s.avgRate, repaid: s.repaidCNY, expenseJPY: s.expenseJPY)
                 }
             }
@@ -159,7 +145,7 @@ struct DashboardView: View {
                 NavigationLink {
                     AppList { YearCard(y: y) }.navigationTitle("\(String(y.year)) 年")
                 } label: {
-                    SummaryRow(title: "\(String(y.year)) 年", exchangeJPY: y.exchangeJPY, exchangeCNY: y.exchangeCNY,
+                    SummaryRow(title: Fmt.year(y.year), exchangeJPY: y.exchangeJPY, exchangeCNY: y.exchangeCNY,
                                rate: y.avgRate, repaid: y.repaidCNY, expenseJPY: y.expenseJPY)
                 }
             }
@@ -210,21 +196,21 @@ struct YearCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                StatCell(title: "兑换付出日元", value: Fmt.jpy(y.exchangeJPY) + " 円", sub: "\(y.exchangeCount) 笔")
+                StatCell(title: "兑换付出日元", value: Fmt.yen(y.exchangeJPY), sub: L("%lld 笔", y.exchangeCount))
                 StatCell(title: "兑换得到人民币", value: Fmt.cny(y.exchangeCNY))
             }
             HStack {
-                StatCell(title: "全年平均汇率（1 元 =）", value: Fmt.rate(y.avgRate) + " 円")
-                StatCell(title: "手续费", value: Fmt.jpy(y.feeJPY) + " 円")
+                StatCell(title: "全年平均汇率（1 元 =）", value: Fmt.rate(y.avgRate))
+                StatCell(title: "手续费", value: Fmt.yen(y.feeJPY))
             }
             HStack {
-                StatCell(title: "还款合计", value: Fmt.cny(y.repaidCNY), sub: "\(y.repayCount) 笔")
+                StatCell(title: "还款合计", value: Fmt.cny(y.repaidCNY), sub: L("%lld 笔", y.repayCount))
                 StatCell(title: "换汇 − 还款", value: Fmt.cny(y.exchangeCNY - y.repaidCNY))
             }
             if y.expenseJPY > 0 || y.expenseCNY > 0 {
                 HStack {
-                    StatCell(title: "日常支出", value: Fmt.jpy(y.expenseJPY) + " 円", sub: y.expenseCNY > 0 ? "另 \(Fmt.cny(y.expenseCNY))" : nil)
-                    StatCell(title: "收入", value: Fmt.jpy(y.incomeJPY) + " 円")
+                    StatCell(title: "日常支出", value: Fmt.yen(y.expenseJPY), sub: y.expenseCNY > 0 ? L("另 %@", Fmt.cny(y.expenseCNY)) : nil)
+                    StatCell(title: "收入", value: Fmt.yen(y.incomeJPY))
                 }
             }
         }
@@ -241,11 +227,11 @@ struct SummaryRow: View {
             Text(title).frame(width: 70, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 if exchangeCNY > 0 {
-                    Text("换 \(Fmt.jpy(exchangeJPY)) 円 → \(Fmt.cny(exchangeCNY))")
+                    Text("换 \(Fmt.yen(exchangeJPY)) → \(Fmt.cny(exchangeCNY))")
                     Text("平均 \(Fmt.rate(rate))").foregroundStyle(.secondary)
                 }
                 if repaid > 0 { Text("还款 \(Fmt.cny(repaid))").foregroundStyle(.orange) }
-                if expenseJPY > 0 { Text("支出 \(Fmt.jpy(expenseJPY)) 円").foregroundStyle(.secondary) }
+                if expenseJPY > 0 { Text("支出 \(Fmt.yen(expenseJPY))").foregroundStyle(.secondary) }
                 if exchangeCNY == 0 && repaid == 0 && expenseJPY == 0 { Text("无记录").foregroundStyle(.secondary) }
             }
             .font(.caption)
@@ -272,8 +258,8 @@ struct AmountChart: View {
     private var bars: [Bar] {
         points.flatMap { x, s -> [Bar] in
             unit == 0
-                ? [Bar(x: x, series: "兑换得到", value: s.exchangeCNY), Bar(x: x, series: "还款", value: s.repaidCNY)]
-                : [Bar(x: x, series: "兑换付出", value: s.exchangeJPY), Bar(x: x, series: "日常支出", value: s.expenseJPY)]
+                ? [Bar(x: x, series: L("兑换得到"), value: s.exchangeCNY), Bar(x: x, series: L("还款"), value: s.repaidCNY)]
+                : [Bar(x: x, series: L("兑换付出"), value: s.exchangeJPY), Bar(x: x, series: L("日常支出"), value: s.expenseJPY)]
         }
     }
 
@@ -287,8 +273,8 @@ struct AmountChart: View {
                     .foregroundStyle(by: .value("类型", b.series))
             }
             .chartForegroundStyleScale(unit == 0
-                ? ["兑换得到": Color.green, "还款": Color.orange]
-                : ["兑换付出": Color.green, "日常支出": Color.blue])
+                ? [L("兑换得到"): Color.green, L("还款"): Color.orange]
+                : [L("兑换付出"): Color.green, L("日常支出"): Color.blue])
             .modifier(XCategories(domain: domain))
             .chartYAxis {
                 AxisMarks { v in
@@ -301,6 +287,11 @@ struct AmountChart: View {
     }
 
     static func short(_ v: Double) -> String {
+        // 中文、日语用「万」，英语用 K / M
+        if L10n.current == .en {
+            if v >= 1_000_000 { return (v / 1_000_000).formatted(.number.precision(.fractionLength(0...1))) + "M" }
+            return v >= 1000 ? (v / 1000).formatted(.number.precision(.fractionLength(0...1))) + "K" : v.formatted(.number.precision(.fractionLength(0)))
+        }
         if v >= 1_000_000 { return (v / 10000).formatted(.number.precision(.fractionLength(0))) + "万" }
         return v >= 10000 ? (v / 10000).formatted(.number.precision(.fractionLength(0...1))) + "万" : v.formatted(.number.precision(.fractionLength(0)))
     }
@@ -339,8 +330,10 @@ private struct XCategories: ViewModifier {
 }
 
 enum ChartLabel {
-    static let months = (1...12).map { "\($0)月" }
-    static func month(_ d: Date) -> String { "\(Calendar.current.component(.month, from: d))月" }
+    static var months: [String] {
+        (1...12).map { Fmt.monthOnly(Calendar.current.date(from: DateComponents(year: 2000, month: $0, day: 1))!) }
+    }
+    static func month(_ d: Date) -> String { Fmt.monthOnly(d) }
 }
 
 struct MonthCard: View {
@@ -350,12 +343,12 @@ struct MonthCard: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("兑换 \(s.exchangeCount) 笔", systemImage: "arrow.left.arrow.right").font(.subheadline.bold())
             HStack {
-                StatCell(title: "付出日元", value: Fmt.jpy(s.exchangeJPY) + " 円")
+                StatCell(title: "付出日元", value: Fmt.yen(s.exchangeJPY))
                 StatCell(title: "得到人民币", value: Fmt.cny(s.exchangeCNY))
             }
             HStack {
-                StatCell(title: "平均汇率（1 元 =）", value: Fmt.rate(s.avgRate) + " 円")
-                StatCell(title: "手续费", value: Fmt.jpy(s.exchangeFeeJPY) + " 円")
+                StatCell(title: "平均汇率（1 元 =）", value: Fmt.rate(s.avgRate))
+                StatCell(title: "手续费", value: Fmt.yen(s.exchangeFeeJPY))
             }
             Divider()
             Label("还款 \(s.repayCount) 笔", systemImage: "creditcard").font(.subheadline.bold())
@@ -367,8 +360,8 @@ struct MonthCard: View {
                 Divider()
                 Label("记账", systemImage: "list.bullet").font(.subheadline.bold())
                 HStack {
-                    StatCell(title: "支出", value: Fmt.jpy(s.expenseJPY) + " 円", sub: s.expenseCNY > 0 ? "另 \(Fmt.cny(s.expenseCNY))" : nil)
-                    StatCell(title: "收入", value: Fmt.jpy(s.incomeJPY) + " 円", sub: s.incomeCNY > 0 ? "另 \(Fmt.cny(s.incomeCNY))" : nil)
+                    StatCell(title: "支出", value: Fmt.yen(s.expenseJPY), sub: s.expenseCNY > 0 ? L("另 %@", Fmt.cny(s.expenseCNY)) : nil)
+                    StatCell(title: "收入", value: Fmt.yen(s.incomeJPY), sub: s.incomeCNY > 0 ? L("另 %@", Fmt.cny(s.incomeCNY)) : nil)
                 }
             }
         }

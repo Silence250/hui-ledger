@@ -4,9 +4,15 @@ import SwiftData
 @main
 struct HuiLedgerApp: App {
     let container: ModelContainer = {
-        let schema = Schema([Exchange.self, Loan.self, Repayment.self, LedgerEntry.self])
+        let schema = Schema([Exchange.self, Loan.self, Repayment.self, LedgerEntry.self, LoanDraw.self, LoanDue.self, Tombstone.self])
         // cloudKitDatabase 默认 .automatic：开了 iCloud 能力后会自动同步 iPhone 和 Mac，没开就只存本机
-        let config = ModelConfiguration(schema: schema)
+        var config = ModelConfiguration(schema: schema)
+        #if DEBUG
+        // 仅测试用：-debugStore <名字> 用一个单独的空数据库，不碰真实数据
+        if let name = UserDefaults.standard.string(forKey: "debugStore") {
+            config = ModelConfiguration(schema: schema, url: FileManager.default.temporaryDirectory.appendingPathComponent(name + ".store"))
+        }
+        #endif
         do {
             return try ModelContainer(for: schema, configurations: [config])
         } catch {
@@ -14,9 +20,23 @@ struct HuiLedgerApp: App {
         }
     }()
 
+    @AppStorage(L10n.storageKey) private var language = AppLanguage.ja.rawValue
+
+    init() {
+        L10n.apply()
+        // 局域网同步：老数据补 uid、自动记录修改时间/删除、开始寻找其他设备
+        SyncHooks.install()
+        SyncStore.backfill(container.mainContext)
+        SyncService.shared.configure(container: container)
+    }
+
     var body: some Scene {
         WindowGroup {
+            // 换语言时整个界面按新语言重建
             RootView()
+                .environment(\.locale, Locale(identifier: language))
+                .id(language)
+                .onChange(of: language) { _, _ in L10n.apply() }
         }
         .modelContainer(container)
         #if os(iOS)

@@ -14,8 +14,6 @@ struct RootView: View {
                 .tabItem { Label("概览", systemImage: "chart.pie") }.tag(0)
             ExchangeListView()
                 .tabItem { Label("兑换", systemImage: "yensign.arrow.trianglehead.counterclockwise.rotate.90") }.tag(1)
-            LoanListView()
-                .tabItem { Label("还款", systemImage: "creditcard") }.tag(2)
             LedgerView()
                 .tabItem { Label("记账", systemImage: "list.bullet.rectangle") }.tag(3)
             AssistantView()
@@ -25,6 +23,12 @@ struct RootView: View {
         #if DEBUG
         .onAppear {
             DebugSeed.runIfRequested(context: context)
+            DebugSeed.runSyncTestEdit(context: context)
+            DebugSeed.runMonthlyTest()
+            DebugSeed.runBackupTest(context: context)
+            DebugSeed.runLoanImportTest(context: context)
+            DebugSeed.runBankImportTest(context: context)
+            DebugSeed.runLoanCheckTest(context: context)
             tab = DebugSeed.initialTab
             #if os(macOS)
             DebugSnapshot.runIfRequested()
@@ -33,7 +37,11 @@ struct RootView: View {
         #endif
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                LoanAutoRecord.run(loans: loans, context: context)
                 NotificationService.rescheduleRepaymentReminders(loans: loans, daysBefore: daysBefore)
+                // 回到前台时重新开始寻找设备（iPhone 在后台时网络会被系统暂停）
+                SyncService.shared.start()
+                SyncService.shared.scheduleSync(after: 2)
             }
             #if os(iOS)
             if phase == .background { RateChecker.schedule() }
@@ -44,9 +52,9 @@ struct RootView: View {
 
 /// 金额输入框：左边标题，右边输入，0 时显示为空
 struct AmountField: View {
-    let title: String
+    let title: LocalizedStringKey
     @Binding var value: Double
-    var suffix: String = ""
+    var suffix: LocalizedStringKey? = nil
 
     var body: some View {
         LabeledContent(title) {
@@ -58,7 +66,7 @@ struct AmountField: View {
                     #if os(iOS)
                     .keyboardType(.decimalPad)
                     #endif
-                if !suffix.isEmpty { Text(suffix).foregroundStyle(.secondary) }
+                if let suffix { Text(suffix).foregroundStyle(.secondary) }
             }
         }
     }
@@ -76,7 +84,7 @@ extension View {
     }
 
     /// 删除确认
-    func deleteConfirm(_ isPresented: Binding<Bool>, title: String = "确定删除这笔记录？", action: @escaping () -> Void) -> some View {
+    func deleteConfirm(_ isPresented: Binding<Bool>, title: LocalizedStringKey = "确定删除这笔记录？", action: @escaping () -> Void) -> some View {
         confirmationDialog(title, isPresented: isPresented, titleVisibility: .visible) {
             Button("删除", role: .destructive, action: action)
             Button("取消", role: .cancel) {}
@@ -86,14 +94,15 @@ extension View {
 
 /// 两列的小数据格
 struct StatCell: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     var sub: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             Text(value).font(.headline).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.5)
             if let sub { Text(sub).font(.caption2).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

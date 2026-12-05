@@ -62,7 +62,7 @@ struct RateAdvice {
 
     static func make(history: [RatePoint], myAvgRate: Double, revolutSpreadPct: Double?, target: Double, upcoming: [(Loan, Date)], now: Date = Date()) -> RateAdvice {
         guard let last = history.last else {
-            return RateAdvice(current: 0, level: .unknown, headline: "还没有汇率数据，请联网刷新", details: [])
+            return RateAdvice(current: 0, level: .unknown, headline: L("还没有汇率数据，请联网刷新"), details: [])
         }
         let cur = last.rate
         let cal = Calendar.current
@@ -75,22 +75,22 @@ struct RateAdvice {
         var headline: String
         if p90 <= 0.001 {
             level = .bad
-            headline = "现在是近 90 天里最贵的时候，不急的话可以等等"
+            headline = L("现在是近 90 天里最贵的时候，不急的话可以等等")
         } else if p90 >= 0.75 {
             level = .good
-            headline = "现在比近 90 天里 \(Int(p90 * 100))% 的日子都划算，适合换"
+            headline = L("现在比近 90 天里 %lld%% 的日子都划算，适合换", Int(p90 * 100))
         } else if p90 <= 0.25 {
             level = .bad
-            headline = "现在偏贵（近 90 天里只有 \(Int(p90 * 100))% 的日子比现在更贵），不急的话可以等等"
+            headline = L("现在偏贵（近 90 天里只有 %lld%% 的日子比现在更贵），不急的话可以等等", Int(p90 * 100))
         } else {
-            headline = "现在处于近 90 天的中间水平"
+            headline = L("现在处于近 90 天的中间水平")
         }
 
         var details: [String] = []
         if let lo = d90.map(\.rate).min(), let hi = d90.map(\.rate).max() {
-            details.append("近 90 天：最划算 \(Fmt.rate(lo))，最贵 \(Fmt.rate(hi))")
+            details.append(L("近 90 天：最划算 %@，最贵 %@", Fmt.rate(lo), Fmt.rate(hi)))
         }
-        details.append("近 30 天里比现在更贵的日子占 \(Int(p30 * 100))%")
+        details.append(L("近 30 天里比现在更贵的日子占 %lld%%", Int(p30 * 100)))
 
         // 短期趋势：最近 5 个数据点 vs 之前 5 个
         if history.count >= 10 {
@@ -98,7 +98,7 @@ struct RateAdvice {
             let b = history.dropLast(5).suffix(5).map(\.rate).reduce(0, +) / 5
             let ch = (a - b) / b * 100
             if abs(ch) >= 0.3 {
-                details.append(ch < 0 ? "最近一周日元在变强（每元需要的日元变少 \(String(format: "%.1f", -ch))%）" : "最近一周日元在变弱（每元需要的日元多了 \(String(format: "%.1f", ch))%）")
+                details.append(ch < 0 ? L("最近一周日元在变强（每元需要的日元变少 %@%%）", String(format: "%.1f", -ch)) : L("最近一周日元在变弱（每元需要的日元多了 %@%%）", String(format: "%.1f", ch)))
             }
         }
 
@@ -106,30 +106,30 @@ struct RateAdvice {
         if myAvgRate > 0 {
             let est = cur * (1 + (revolutSpreadPct ?? 0) / 100)
             let diff = (est - myAvgRate) / myAvgRate * 100
-            let prefix = revolutSpreadPct != nil ? "估计现在 Revolut 约 \(Fmt.rate(est))，" : ""
+            let prefix = revolutSpreadPct != nil ? L("估计现在 Revolut 约 %@，", Fmt.rate(est)) : ""
             details.append(prefix + (diff <= 0
-                ? "比你今年的平均兑换汇率 \(Fmt.rate(myAvgRate)) 好 \(String(format: "%.1f", -diff))%"
-                : "比你今年的平均兑换汇率 \(Fmt.rate(myAvgRate)) 差 \(String(format: "%.1f", diff))%"))
+                ? L("比你今年的平均兑换汇率 %@ 好 %@%%", Fmt.rate(myAvgRate), String(format: "%.1f", -diff))
+                : L("比你今年的平均兑换汇率 %@ 差 %@%%", Fmt.rate(myAvgRate), String(format: "%.1f", diff))))
         }
 
         if target > 0 {
-            details.append(cur <= target ? "✅ 已达到你的目标汇率 \(Fmt.rate(target))" : "距离目标汇率 \(Fmt.rate(target)) 还差 \(Fmt.rate(cur - target))")
+            details.append(cur <= target ? L("✅ 已达到你的目标汇率 %@", Fmt.rate(target)) : L("距离目标汇率 %@ 还差 %@", Fmt.rate(target), Fmt.rate(cur - target)))
         }
 
         // 还款临近
         let soon = upcoming.filter { $0.1.timeIntervalSince(now) <= 7 * 86400 }
         if !soon.isEmpty {
-            let need = soon.reduce(0) { $0 + $1.0.monthlyCNY }
-            let names = soon.map(\.0.name).joined(separator: "、")
-            var s = "7 天内要还款：\(names)"
-            if need > 0 { s += "，约 \(Fmt.cny(need))" }
-            if level == .bad { s += "。汇率不理想，可以先换够这次要还的，剩下的等汇率好了再换" }
+            let need = soon.reduce(0) { $0 + $1.0.dueAmount(on: $1.1) }
+            let names = soon.map(\.0.name).joined(separator: L("、"))
+            var s = L("7 天内要还款：%@", names)
+            if need > 0 { s += L("，约 %@", Fmt.cny(need)) }
+            if level == .bad { s += L("。汇率不理想，可以先换够这次要还的，剩下的等汇率好了再换") }
             details.append(s)
         }
 
         let weekday = cal.component(.weekday, from: now)
         if weekday == 1 || weekday == 7 {
-            details.append("今天是周末：外汇市场休市，Revolut 周末兑换可能会额外加价，能等的话尽量工作日换")
+            details.append(L("今天是周末：外汇市场休市，Revolut 周末兑换可能会额外加价，能等的话尽量工作日换"))
         }
 
         return RateAdvice(current: cur, level: level, headline: headline, details: details)

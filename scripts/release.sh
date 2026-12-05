@@ -16,12 +16,14 @@ mkdir -p "$OUT"
 ios() {
   echo "==> 打包 iPhone 版（build $BUILD_NUMBER）"
   rm -rf "$OUT/HuiLedger-iOS.xcarchive" "$OUT/ios-export"
+  # 打包时先不签名（开发签名需要账号里登记过真机），导出上传时再用发布证书签名
   xcodebuild archive \
     -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
     -destination 'generic/platform=iOS' \
     -archivePath "$OUT/HuiLedger-iOS.xcarchive" \
     -allowProvisioningUpdates \
     CURRENT_PROJECT_VERSION="$BUILD_NUMBER" DEVELOPMENT_TEAM="$TEAM" \
+    CODE_SIGNING_ALLOWED=NO \
     | tee "$OUT/ios-archive.log" | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
   [[ -d "$OUT/HuiLedger-iOS.xcarchive" ]] || { echo "打包失败，详见 $OUT/ios-archive.log"; exit 1; }
 

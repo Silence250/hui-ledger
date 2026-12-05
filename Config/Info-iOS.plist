@@ -6,6 +6,11 @@
 	<array>
 		<string>com.chenxilin.HuiLedger.rateCheck</string>
 	</array>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_huiledger._tcp</string>
+		<string>_huipair._tcp</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
