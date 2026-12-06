@@ -25,10 +25,12 @@ struct StockHomeView: View {
     @Query private var stocks: [Stock]
     @Query(sort: \StockSnapshot.date) private var snapshots: [StockSnapshot]
     @Query(sort: \Dividend.recordDate, order: .reverse) private var dividends: [Dividend]
+    @Query(sort: \CashFlow.date) private var cashFlows: [CashFlow]
 
     @State private var showImport = false
     @State private var showDivPlan = false
     @State private var showCSV = false
+    @State private var showCashFlow = false
     @State private var metric: Metric = .value
     @State private var range: Range = .threeMonths
 
@@ -67,13 +69,29 @@ struct StockHomeView: View {
     }
 
     private var active: [Stock] { stocks.filter { !$0.isClosed && $0.shares > 0 } }
-    private var totalValue: Double { active.reduce(0) { $0 + $1.marketValueJPY } }
-    private var totalCost: Double { active.reduce(0) { $0 + $1.costJPY } }
-    private var totalProfit: Double { active.reduce(0) { $0 + $1.profitJPY } }
-    private var todayChange: Double { active.reduce(0) { $0 + $1.dayChange } }
-    private var gainSum: Double { active.filter { $0.profitJPY > 0 }.reduce(0) { $0 + $1.profitJPY } }
-    private var lossSum: Double { active.filter { $0.profitJPY < 0 }.reduce(0) { $0 + $1.profitJPY } }
-    private var profitPct: Double { totalCost > 0 ? totalProfit / totalCost : 0 }
+
+    // MARK: 分开币种合计
+    // 美股直接用美元显示，日元部分 = 日股 + 基金（不折算）
+
+    private var usdStocks: [Stock] { active.filter { $0.currency == "USD" } }
+    private var jpyStocks: [Stock] { active.filter { $0.currency != "USD" } }
+    private var hasUSD: Bool { !usdStocks.isEmpty }
+    /// 日元部分（日股 + 基金）
+    private var jpyValue: Double { jpyStocks.reduce(0) { $0 + $1.marketValueNative } }
+    private var jpyProfit: Double { jpyStocks.reduce(0) { $0 + $1.profitNative } }
+    private var jpyToday: Double { jpyStocks.reduce(0) { $0 + $1.dayChangeNative } }
+    private var jpyCost: Double { jpyStocks.reduce(0) { $0 + $1.costNative } }
+    private var jpyGain: Double { jpyStocks.filter { $0.profitNative > 0 }.reduce(0) { $0 + $1.profitNative } }
+    private var jpyLoss: Double { jpyStocks.filter { $0.profitNative < 0 }.reduce(0) { $0 + $1.profitNative } }
+    /// 美元部分（美股）
+    private var usdValue: Double { usdStocks.reduce(0) { $0 + $1.marketValueNative } }
+    private var usdProfit: Double { usdStocks.reduce(0) { $0 + $1.profitNative } }
+    private var usdToday: Double { usdStocks.reduce(0) { $0 + $1.dayChangeNative } }
+    private var usdCost: Double { usdStocks.reduce(0) { $0 + $1.costNative } }
+    private var usdGain: Double { usdStocks.filter { $0.profitNative > 0 }.reduce(0) { $0 + $1.profitNative } }
+    private var usdLoss: Double { usdStocks.filter { $0.profitNative < 0 }.reduce(0) { $0 + $1.profitNative } }
+    /// 美股折合日元（只用来在底下写一行说明）
+    private var usdValueInJPY: Double { usdStocks.reduce(0) { $0 + $1.marketValueJPY } }
 
     private var thisYearDividend: Double {
         let y = Calendar.current.component(.year, from: Date())
@@ -125,8 +143,15 @@ struct StockHomeView: View {
                 }
             }
             .sheet(isPresented: $showImport) { StockImportView() }
+            #if DEBUG
+            .task {
+                if UserDefaults.standard.bool(forKey: "openStockImport") { showImport = true }
+                if UserDefaults.standard.bool(forKey: "openCashFlow") { showCashFlow = true }
+            }
+            #endif
             .sheet(isPresented: $showDivPlan) { DividendPlanImportView() }
             .sheet(isPresented: $showCSV) { TradeImportView() }
+            .sheet(isPresented: $showCashFlow) { CashFlowEditView() }
         }
     }
 
@@ -149,38 +174,109 @@ struct StockHomeView: View {
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("持仓总额").font(.caption).foregroundStyle(.secondary)
-                Text(Fmt.jpy(totalValue)).font(.system(size: 34, weight: .semibold)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.5)
-                HStack(spacing: 8) {
-                    Text(Fmt.signedYen(totalProfit) + "（" + Fmt.pct(profitPct) + "）")
-                        .font(.callout.weight(.medium)).foregroundStyle(StockColor.of(totalProfit))
-                    Text("今日 \(Fmt.signedYen(todayChange))")
-                        .font(.callout).foregroundStyle(StockColor.of(todayChange))
+            VStack(alignment: .leading, spacing: 5) {
+                Text("持仓合计").font(.caption).foregroundStyle(.secondary)
+
+                // 日元、美元分开合计：日元部分 = 日股 + 基金，美元部分 = 美股
+                // 全是美股时就不显示那个多余的 ¥0
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    if showJpy {
+                        Text(Fmt.jpy(jpyValue))
+                            .font(.system(size: 32, weight: .semibold))
+                    }
+                    if hasUSD {
+                        if showJpy {
+                            Text(verbatim: "+").font(.system(size: 22, weight: .medium)).foregroundStyle(.secondary)
+                        }
+                        Text(Fmt.usd(usdValue))
+                            .font(.system(size: showJpy ? 26 : 32, weight: .semibold))
+                    }
                 }
-                .monospacedDigit()
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.45)
+
+                // 盈亏、今日涨跌也分币种
+                HStack(spacing: 8) {
+                    if showJpy {
+                        Text(Fmt.signedYen(jpyProfit) + "（" + Fmt.pct(jpyProfitPct) + "）")
+                            .font(.callout.weight(.medium)).foregroundStyle(StockColor.of(jpyProfit))
+                    }
+                    if hasUSD {
+                        Text(Fmt.signedUSD(usdProfit) + "（" + Fmt.pct(usdProfitPct) + "）")
+                            .font(.callout.weight(.medium)).foregroundStyle(StockColor.of(usdProfit))
+                    }
+                }
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+
+                HStack(spacing: 8) {
+                    if showJpy {
+                        Text("今日 \(Fmt.signedYen(jpyToday))")
+                            .font(.callout).foregroundStyle(StockColor.of(jpyToday))
+                    }
+                    if hasUSD {
+                        Text(showJpy ? Fmt.signedUSD(usdToday) : "今日 \(Fmt.signedUSD(usdToday))")
+                            .font(.callout).foregroundStyle(StockColor.of(usdToday))
+                    }
+                }
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+
+                Text(verbatim: L("持仓 %lld 只 · 成本 %@%@", active.count, costNativeText, hasUSD && showJpy ? " + " + Fmt.usd(usdCost) : ""))
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                if hasUSD {
+                    Text("美股按 1 美元 = \(usdRateText) 円 折合 \(Fmt.jpy(usdValueInJPY))")
+                        .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.7)
+                }
             }
 
             Divider()
 
-            HStack(alignment: .top, spacing: 10) {
-                StatCell(title: "收益合计", value: Fmt.signedYen(gainSum), sub: L("%lld 只在赚", active.filter { $0.profitJPY > 0 }.count))
-                StatCell(title: "亏损合计", value: Fmt.signedYen(lossSum), sub: L("%lld 只在亏", active.filter { $0.profitJPY < 0 }.count))
-                StatCell(title: "持仓", value: L("%lld 只", active.count), sub: L("成本 %@", Fmt.jpy(totalCost)))
+            // 两列对齐：亏损合计和下次入金在同一列
+            VStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
+                    StatCell(title: "收益合计",
+                             value: showJpy ? Fmt.signedYen(jpyGain) : Fmt.signedUSD(usdGain),
+                             sub: gainSub)
+                    StatCell(title: "亏损合计",
+                             value: showJpy ? Fmt.signedYen(jpyLoss) : Fmt.signedUSD(usdLoss),
+                             sub: lossSub)
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    StatCell(title: "今年配当", value: Fmt.jpy(thisYearDividend), sub: L("税前"))
+                    StatCell(title: "下次入金",
+                             value: nextDividend.map { Fmt.monthDay(DividendPlan.payDate($0, all: dividends)) } ?? "—",
+                             sub: nextDividend.map { nextSub($0) } ?? L("还没有记录"))
+                }
             }
             .font(.callout)
-
-            HStack(spacing: 10) {
-                StatCell(title: "今年配当", value: Fmt.jpy(thisYearDividend), sub: L("税前"))
-                StatCell(title: "下次入金",
-                         value: nextDividend.map { Fmt.monthDay(DividendPlan.payDate($0, all: dividends)) } ?? "—",
-                         sub: nextDividend.map { nextSub($0) } ?? L("还没有记录"))
-            }
         }
         .padding(16)
         .background(Color.appCard, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.12)))
+    }
+
+    /// 有没有日元部分的持仓（全是美股时日元那些行就省掉）
+    private var showJpy: Bool { !(hasUSD && jpyStocks.isEmpty) }
+    /// 「成本」后面那个数：纯美股是美元
+    private var costNativeText: String { showJpy ? Fmt.jpy(jpyCost) : Fmt.usd(usdCost) }
+    private var jpyProfitPct: Double { jpyCost > 0 ? jpyProfit / jpyCost : 0 }
+    private var usdProfitPct: Double { usdCost > 0 ? usdProfit / usdCost : 0 }
+    /// 美股折算用的汇率（有几种就用加权平均显示一个）
+    private var usdRateText: String {
+        let rated = usdStocks.filter { $0.fxRate > 0 }
+        guard !rated.isEmpty else { return "160" }
+        let totalWeight = rated.reduce(0.0) { $0 + $1.marketValueJPY }
+        guard totalWeight > 0 else { return rated[0].fxRate.formatted(.number.precision(.fractionLength(2))) }
+        let avg = rated.reduce(0.0) { $0 + $1.fxRate * $1.marketValueJPY } / totalWeight
+        return avg.formatted(.number.precision(.fractionLength(2)))
+    }
+    private var gainSub: String {
+        let n = active.filter { $0.profitJPY > 0 }.count
+        guard hasUSD, usdGain > 0, showJpy else { return L("%lld 只在赚", n) }
+        return L("%lld 只在赚 · 美股 %@", n, Fmt.signedUSD(usdGain))
+    }
+    private var lossSub: String {
+        let n = active.filter { $0.profitJPY < 0 }.count
+        guard hasUSD, usdLoss < 0, showJpy else { return L("%lld 只在亏", n) }
+        return L("%lld 只在亏 · 美股 %@", n, Fmt.signedUSD(usdLoss))
     }
 
     // MARK: 曲线
@@ -191,57 +287,118 @@ struct StockHomeView: View {
         var id: Date { date }
     }
 
-    private var points: [Point] {
+    /// 当前时间段内的快照（按天）
+    private var rangeSnapshots: [StockSnapshot] {
         let all = snapshots.sorted { $0.date < $1.date }
-        let filtered: [StockSnapshot]
         if let days = range.days, let start = Calendar.current.date(byAdding: .day, value: -days, to: Date()) {
-            filtered = all.filter { $0.date >= start }
-        } else {
-            filtered = all
+            return all.filter { $0.date >= start }
         }
-        return filtered.map { s in
+        return all
+    }
+
+    /// 曲线要至少这么多天才有意义（两个点就是一条直线，横轴也挤不开）
+    private static let minChartDays = 3
+
+    /// 有效天数：不同日期数
+    private var chartDays: Int {
+        Set(rangeSnapshots.map { StockSnapshot.dayKey($0.date) }).count
+    }
+    private var hasEnoughData: Bool { chartDays >= Self.minChartDays }
+
+    private var points: [Point] {
+        // 同一天只留一条（万一有重复快照，曲线会出现竖直的跳）
+        var byDay: [String: StockSnapshot] = [:]
+        for s in rangeSnapshots {
+            let k = StockSnapshot.dayKey(s.date)
+            if let old = byDay[k], old.updatedAt > s.updatedAt { continue }
+            byDay[k] = s
+        }
+        return byDay.keys.sorted().compactMap { k in
+            guard let s = byDay[k] else { return nil }
+            let day = Calendar.current.startOfDay(for: s.date)
             switch metric {
-            case .value: Point(date: s.date, value: s.totalValueJPY)
-            case .profit: Point(date: s.date, value: s.pnl)
-            case .today: Point(date: s.date, value: s.dayChangeJPY)
+            case .value: return Point(date: day, value: s.totalValueJPY)
+            case .profit: return Point(date: day, value: s.pnl)
+            case .today: return Point(date: day, value: s.dayChangeJPY)
             }
         }
+    }
+
+    /// 这段时间里的入金 / 出金
+    private var flows: [CashFlow] {
+        guard let first = rangeSnapshots.first?.date, let last = rangeSnapshots.last?.date else { return [] }
+        // 第一天当起点，只算之后发生的
+        return cashFlows.filter { $0.date > first && $0.date <= last }
+    }
+    private var deposits: Double { flows.filter { $0.amountJPY > 0 }.reduce(0) { $0 + $1.amountJPY } }
+    private var withdrawals: Double { flows.filter { $0.amountJPY < 0 }.reduce(0) { $0 + $1.amountJPY } }
+    /// 扣掉自己加的钱之后的真实涨跌（只看「总资产」有意义）
+    private var marketGain: Double {
+        guard let first = rangeSnapshots.first, let last = rangeSnapshots.last else { return 0 }
+        return (last.totalValueJPY - first.totalValueJPY) - deposits - withdrawals
     }
 
     private var chartCard: some View {
         let data = points
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("", selection: $metric) {
-                    ForEach(Metric.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+            Picker("", selection: $metric) {
+                ForEach(Metric.allCases) { Text($0.title).tag($0) }
             }
-            if data.count < 2 {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(data.count == 1 ? L("只有一天的数据") : L("还没有数据")).font(.callout).foregroundStyle(.secondary)
-                    Text("每天导入一次截图，这里就会出现总资产 / 盈亏的曲线。").font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 18)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            if !hasEnoughData {
+                // 数据不足就不画：两个点只是一条直线，横轴也标不开
+                Text("无数据")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 26)
             } else {
                 chart(data)
             }
-            HStack(spacing: 6) {
+
+            // 入金 / 出金从涨跌里拆出来，避免「追加的钱」被当成赚了
+            if metric == .value, hasEnoughData {
+                HStack(spacing: 10) {
+                    StatCell(title: "其中涨跌", value: Fmt.signedYen(marketGain), sub: L("股价变动"))
+                    StatCell(title: "入金", value: deposits > 0 ? "+" + Fmt.jpy(deposits) : "—",
+                             sub: L("%lld 笔", flows.filter { $0.amountJPY > 0 }.count))
+                    StatCell(title: "出金", value: withdrawals < 0 ? "−" + Fmt.jpy(abs(withdrawals)) : "—",
+                             sub: L("%lld 笔", flows.filter { $0.amountJPY < 0 }.count))
+                }
+                .font(.callout)
+            }
+
+            // 时间段一行，入金/出金单独一行（小屏并排会把文字挤碎）
+            HStack(spacing: 4) {
                 ForEach(Range.allCases) { r in
                     Button {
                         range = r
                     } label: {
                         Text(r.title).font(.caption)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8).padding(.vertical, 5)
                             .background(range == r ? Color.accentColor.opacity(0.15) : Color.clear, in: Capsule())
                             .foregroundStyle(range == r ? Color.accentColor : .secondary)
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
+
+            Button { showCashFlow = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plusminus.circle")
+                    Text("入金 / 出金").lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text("记录追加或取出的钱").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .font(.caption)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
         }
         .padding(16)
         .background(Color.appCard, in: RoundedRectangle(cornerRadius: 16))
@@ -252,42 +409,103 @@ struct StockHomeView: View {
 
     @ViewBuilder private func chart(_ data: [Point]) -> some View {
         let lo = data.map(\.value).min() ?? 0, hi = data.map(\.value).max() ?? 1
-        let pad = max((hi - lo) * 0.15, max(abs(hi) * 0.01, 1))
+        // 当日涨跌这种有正有负的，把 0 也算进去，不然看不出涨跌分界
+        let base = metric == .today ? min(lo, 0) : lo
+        let pad = max((hi - base) * 0.18, max(abs(hi) * 0.01, 1))
+        let floor = base - pad
         let shown = selectedDate.flatMap { d in data.min { abs($0.date.timeIntervalSince(d)) < abs($1.date.timeIntervalSince(d)) } } ?? data[data.count - 1]
+        let diff = data[data.count - 1].value - data[0].value
+        // 这几天有没有入金出金，有就在图上打个点
+        let flowDates = flows.map(\.date)
 
-        HStack(alignment: .firstTextBaseline) {
-            Text(Fmt.jpy(shown.value)).font(.title3.weight(.semibold)).monospacedDigit()
-            Text(Fmt.fullDay(shown.date)).font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            let diff = data.count > 1 ? data[data.count - 1].value - data[0].value : 0
-            Text(L("这段时间 %@", Fmt.signedYen(diff))).font(.caption).foregroundStyle(StockColor.of(diff))
-        }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(Fmt.jpy(shown.value)).font(.title3.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(Fmt.monthDay(shown.date)).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text(L("这段时间 %@", Fmt.signedYen(diff)))
+                    .font(.caption).foregroundStyle(StockColor.of(diff))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
 
-        Chart {
-            ForEach(data) { p in
-                AreaMark(x: .value("日期", p.date), y: .value("金额", p.value))
-                    .foregroundStyle(LinearGradient(colors: [Color.accentColor.opacity(0.22), Color.accentColor.opacity(0.02)],
-                                                    startPoint: .top, endPoint: .bottom))
-                    .interpolationMethod(.monotone)
-                LineMark(x: .value("日期", p.date), y: .value("金额", p.value))
-                    .foregroundStyle(Color.accentColor)
-                    .interpolationMethod(.monotone)
-            }
-            if let d = selectedDate {
-                RuleMark(x: .value("日期", d)).foregroundStyle(.secondary.opacity(0.4))
-            }
-        }
-        .chartYScale(domain: (lo - pad)...(hi + pad))
-        .chartXSelection(value: $selectedDate)
-        .chartYAxis {
-            AxisMarks(position: .trailing) { v in
-                AxisValueLabel {
-                    if let d = v.as(Double.self) { Text(short(d)).font(.caption2) }
+            Chart {
+                ForEach(data) { p in
+                    // 面积填充只到坐标轴底线，不再一路拉到最底下糊成一块
+                    AreaMark(x: .value("日期", p.date),
+                             yStart: .value("底", floor),
+                             yEnd: .value("金额", p.value))
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(
+                            LinearGradient(colors: [Color.accentColor.opacity(0.16), Color.accentColor.opacity(0.0)],
+                                           startPoint: .top, endPoint: .bottom)
+                        )
                 }
-                AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                ForEach(data) { p in
+                    LineMark(x: .value("日期", p.date), y: .value("金额", p.value))
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(Color.accentColor)
+                        .lineStyle(StrokeStyle(lineWidth: 2))
+                }
+                // 入金 / 出金那几天标一个点
+                ForEach(flows) { f in
+                    if let p = data.min(by: { abs($0.date.timeIntervalSince(f.date)) < abs($1.date.timeIntervalSince(f.date)) }) {
+                        PointMark(x: .value("日期", p.date), y: .value("金额", p.value))
+                            .symbolSize(60)
+                            .foregroundStyle(f.isDeposit ? Color.blue : Color.orange)
+                            .annotation(position: .top, spacing: 2) {
+                                Text(verbatim: (f.isDeposit ? "+" : "−") + short(abs(f.amountJPY)))
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(f.isDeposit ? Color.blue : Color.orange)
+                            }
+                    }
+                }
+                if let d = selectedDate {
+                    RuleMark(x: .value("日期", d)).foregroundStyle(.secondary.opacity(0.35))
+                }
+            }
+            .chartYScale(domain: floor...(hi + pad))
+            .chartXSelection(value: $selectedDate)
+            .chartXAxis {
+                // 刻度用真实的那几天（自动排会重复显示同一天）
+                AxisMarks(values: axisDates(data)) { v in
+                    AxisGridLine().foregroundStyle(.secondary.opacity(0.12))
+                    AxisValueLabel {
+                        if let d = v.as(Date.self) { Text(Fmt.monthDay(d)).font(.caption2) }
+                    }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing) { v in
+                    AxisValueLabel {
+                        if let d = v.as(Double.self) { Text(short(d)).font(.caption2) }
+                    }
+                    AxisGridLine().foregroundStyle(.secondary.opacity(0.15))
+                }
+            }
+            .frame(height: 170)
+
+            if !flowDates.isEmpty {
+                Text("蓝点 = 入金，橙点 = 出金。往上加钱不算涨，涨跌看上面「其中涨跌」。")
+                    .font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        .frame(height: 170)
+    }
+
+    /// 横轴刻度：从实际有数据的日期里均匀挑最多 4 个，首尾一定有，且不重复
+    private func axisDates(_ data: [Point]) -> [Date] {
+        let days = data.map(\.date)
+        guard days.count > 1 else { return days }
+        let want = min(4, days.count)
+        var picked: [Date] = []
+        for i in 0..<want {
+            let idx = Int((Double(i) * Double(days.count - 1) / Double(want - 1)).rounded())
+            let d = days[min(max(idx, 0), days.count - 1)]
+            if !picked.contains(where: { StockSnapshot.dayKey($0) == StockSnapshot.dayKey(d) }) {
+                picked.append(d)
+            }
+        }
+        return picked
     }
 
     private func short(_ v: Double) -> String {
@@ -336,9 +554,10 @@ struct StockHomeView: View {
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 3) {
-                Text(Fmt.jpy(s.marketValueJPY)).font(.callout).monospacedDigit()
-                Text(Fmt.signedYen(s.profitJPY) + " " + Fmt.pct(s.profitPct))
-                    .font(.caption).foregroundStyle(StockColor.of(s.profitJPY)).monospacedDigit()
+                // 美股直接显示美元，日股用日元
+                Text(Fmt.native(s.marketValueNative, s.currency)).font(.callout).monospacedDigit()
+                Text(Fmt.signedNative(s.profitNative, s.currency) + " " + Fmt.pct(s.profitPct))
+                    .font(.caption).foregroundStyle(StockColor.of(s.profitNative)).monospacedDigit()
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -423,13 +642,18 @@ struct StockDetailView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(Fmt.jpy(stock.marketValueJPY)).font(.system(size: 30, weight: .semibold)).monospacedDigit()
+                        // 美股直接显示美元，日股用日元
+                        Text(Fmt.native(stock.marketValueNative, stock.currency))
+                            .font(.system(size: 30, weight: .semibold)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.5)
                         Spacer()
-                        Text(Fmt.signedYen(stock.profitJPY) + "（" + Fmt.pct(stock.profitPct) + "）")
-                            .font(.callout.weight(.medium)).foregroundStyle(StockColor.of(stock.profitJPY))
+                        Text(Fmt.signedNative(stock.profitNative, stock.currency) + "（" + Fmt.pct(stock.profitPct) + "）")
+                            .font(.callout.weight(.medium)).foregroundStyle(StockColor.of(stock.profitNative))
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     HStack(spacing: 10) {
-                        Text("今日 \(Fmt.signedYen(stock.dayChange))").foregroundStyle(StockColor.of(stock.dayChange))
+                        Text("今日 \(Fmt.signedNative(stock.dayChangeNative, stock.currency))")
+                            .foregroundStyle(StockColor.of(stock.dayChangeNative))
                         Text(Fmt.pct(stock.dayChangePct))
                     }
                     .font(.caption).monospacedDigit()
@@ -439,9 +663,15 @@ struct StockDetailView: View {
                     StatCell(title: "平均成本", value: costText)
                     StatCell(title: "现价", value: priceText)
                 }
-                LabeledContent("市值 / 成本") { Text(verbatim: "\(Fmt.jpy(stock.marketValueJPY)) / \(Fmt.jpy(stock.costJPY))").monospacedDigit() }
+                LabeledContent("市值 / 成本") {
+                    Text(verbatim: "\(Fmt.native(stock.marketValueNative, stock.currency)) / \(Fmt.native(stock.costNative, stock.currency))")
+                        .monospacedDigit()
+                }
                 if stock.currency == "USD" {
                     LabeledContent("汇率") { Text(String(format: "1 USD = %.2f 円", stock.fx)) }
+                    LabeledContent("折合日元 / 成本") {
+                        Text(verbatim: "\(Fmt.jpy(stock.marketValueJPY)) / \(Fmt.jpy(stock.costJPY))").monospacedDigit()
+                    }
                 }
                 if !stock.account.isEmpty { LabeledContent("口座") { Text(stock.account) } }
                 LabeledContent("数据日期") { Text(Fmt.fullDay(stock.snapshotDate)) }
@@ -520,6 +750,15 @@ struct StockEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var date = Date()
 
+    // 打开时的原值，点「关闭」就还原（不保存直接退出）
+    @State private var original: Snapshot?
+
+    struct Snapshot {
+        var name, code, market, currency: String
+        var shares, avgCost, price, fxRate, valueJPY, pnlJPY: Double
+        var isClosed: Bool
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -555,9 +794,30 @@ struct StockEditView: View {
             .sheetForm()
             .navigationTitle("修改持仓")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { restore(); dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .onAppear {
+                if original == nil {
+                    original = Snapshot(name: stock.name, code: stock.code, market: stock.market,
+                                        currency: stock.currency, shares: stock.shares, avgCost: stock.avgCost,
+                                        price: stock.price, fxRate: stock.fxRate, valueJPY: stock.valueJPY,
+                                        pnlJPY: stock.pnlJPY, isClosed: stock.isClosed)
+                }
             }
         }
+    }
+
+    /// 点「关闭」：把改过的值都还原，等于没动过
+    private func restore() {
+        guard let o = original else { return }
+        stock.name = o.name; stock.code = o.code; stock.market = o.market; stock.currency = o.currency
+        stock.shares = o.shares; stock.avgCost = o.avgCost; stock.price = o.price; stock.fxRate = o.fxRate
+        stock.valueJPY = o.valueJPY; stock.pnlJPY = o.pnlJPY; stock.isClosed = o.isClosed
     }
 }
 
@@ -848,5 +1108,90 @@ struct DividendEditView: View {
         d.updatedAt = Date()
         try? context.save()
         dismiss()
+    }
+}
+
+// MARK: - 入金 / 出金
+
+/// 记录往证券账户追加的钱（入金）或取出来的钱（出金）。
+/// 统计曲线的「涨跌」要减掉这些，才不会把追加的钱当成赚了。
+struct CashFlowEditView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \CashFlow.date, order: .reverse) private var flows: [CashFlow]
+
+    @State private var kind = 0              // 0 入金，1 出金
+    @State private var amount: Double = 0
+    @State private var date = Date()
+    @State private var note = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("类型", selection: $kind) {
+                        Text("入金（加钱）").tag(0)
+                        Text("出金（取钱）").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    AmountField(title: "金额（円）", value: $amount)
+                    DatePicker("日期", selection: $date, displayedComponents: .date)
+                    TextField("备注", text: $note, prompt: Text("例如：追加入金买东京瓦斯"))
+                } footer: {
+                    Text("往证券账户转钱、或者从中取钱的时候记一笔。不加这些，「总资产」曲线会把追加的钱算成赚的。")
+                }
+
+                Section {
+                    Button {
+                        save()
+                    } label: {
+                        Label(kind == 0 ? "记一笔入金" : "记一笔出金", systemImage: kind == 0 ? "arrow.down.circle" : "arrow.up.circle")
+                    }
+                    .disabled(amount <= 0)
+                }
+
+                Section {
+                    if flows.isEmpty {
+                        Text("还没有入金 / 出金记录").font(.callout).foregroundStyle(.secondary)
+                    }
+                    ForEach(flows) { f in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Fmt.fullDay(f.date)).font(.callout)
+                                if !f.note.isEmpty {
+                                    Text(f.note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Text((f.isDeposit ? "+" : "−") + Fmt.jpy(abs(f.amountJPY)))
+                                .font(.callout).monospacedDigit()
+                                .foregroundStyle(f.isDeposit ? Color.blue : Color.orange)
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { context.delete(f) } label: { Label("删除", systemImage: "trash") }
+                        }
+                    }
+                } header: {
+                    Text("记录")
+                }
+            }
+            .sheetForm()
+            .navigationTitle("入金 / 出金")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            }
+        }
+    }
+
+    private func save() {
+        guard amount > 0 else { return }
+        let f = CashFlow(date: Calendar.current.startOfDay(for: date),
+                         amountJPY: kind == 0 ? amount : -amount,
+                         note: note)
+        context.insert(f)
+        try? context.save()
+        amount = 0
+        note = ""
     }
 }

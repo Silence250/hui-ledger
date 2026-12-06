@@ -52,6 +52,14 @@ struct TradeImportView: View {
                             StatCell(title: "税前", value: Fmt.jpy(allDividends.reduce(0) { $0 + $1.amountJPY }))
                             StatCell(title: "到手", value: Fmt.jpy(allDividends.reduce(0) { $0 + $1.netJPY }))
                         }
+                        HStack {
+                            Text(verbatim: L("已选 %lld / %lld", allDividends.filter(\.include).count, allDividends.count))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("全选") { setAllDividends(true) }.font(.callout)
+                            Text(verbatim: "/").foregroundStyle(.tertiary)
+                            Button("全不选") { setAllDividends(false) }.font(.callout)
+                        }
                         ForEach(results.indices, id: \.self) { ri in
                             if !results[ri].dividends.isEmpty {
                                 Text(results[ri].kind?.title ?? "").font(.caption).foregroundStyle(.secondary)
@@ -73,6 +81,14 @@ struct TradeImportView: View {
                             StatCell(title: "笔数", value: String(allRealized.count))
                             StatCell(title: "卖出额", value: Fmt.jpy(allRealized.filter(\.isSell).reduce(0) { $0 + $1.amountJPY }))
                             StatCell(title: "已实现损益", value: Fmt.signedYen(allRealized.reduce(0) { $0 + $1.profitJPY }))
+                        }
+                        HStack {
+                            Text(verbatim: L("已选 %lld / %lld", allRealized.filter(\.include).count, allRealized.count))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("全选") { setAllRealized(true) }.font(.callout)
+                            Text(verbatim: "/").foregroundStyle(.tertiary)
+                            Button("全不选") { setAllRealized(false) }.font(.callout)
                         }
                         ForEach(results.indices, id: \.self) { ri in
                             if !results[ri].realized.isEmpty {
@@ -132,6 +148,7 @@ struct TradeImportView: View {
                     if d.wrappedValue.market == "US" { Tag(text: "美股", color: .blue) }
                     else if d.wrappedValue.market == "FUND" { Tag(text: "基金", color: .purple) }
                     if !d.wrappedValue.account.isEmpty { Tag(text: LocalizedStringKey(d.wrappedValue.account), color: .gray) }
+                    if d.wrappedValue.exists { Tag(text: "已存在", color: .gray) }
                 }
                 Text(verbatim: "\(Fmt.fullDay(d.wrappedValue.payDate)) · \(sharesText(d.wrappedValue))")
                     .font(.caption).foregroundStyle(.secondary)
@@ -167,6 +184,7 @@ struct TradeImportView: View {
                         color: x.wrappedValue.isSell ? .orange : .blue)
                     if x.wrappedValue.market == "US" { Tag(text: "美股", color: .blue) }
                     else if x.wrappedValue.market == "FUND" { Tag(text: "基金", color: .purple) }
+                    if x.wrappedValue.exists { Tag(text: "已存在", color: .gray) }
                 }
                 Text(verbatim: "\(Fmt.fullDay(x.wrappedValue.tradeDate)) · \(x.wrappedValue.quantity.formatted()) · \(x.wrappedValue.priceNative.formatted())\(x.wrappedValue.currency == "USD" ? " USD" : "")")
                     .font(.caption).foregroundStyle(.secondary)
@@ -210,6 +228,17 @@ struct TradeImportView: View {
         }
     }
 
+    private func setAllDividends(_ on: Bool) {
+        for ri in results.indices {
+            for di in results[ri].dividends.indices { results[ri].dividends[di].include = on }
+        }
+    }
+    private func setAllRealized(_ on: Bool) {
+        for ri in results.indices {
+            for xi in results[ri].realized.indices { results[ri].realized[xi].include = on }
+        }
+    }
+
     /// 库里已有的：配当按「同一只 + 同一天入金 + 同金额」，已实现损益按成交内容一对一抵掉
     private func markExisting() {
         var divPool = [String: Int]()
@@ -223,6 +252,7 @@ struct TradeImportView: View {
                 if let n = divPool[key], n > 0 {
                     divPool[key] = n - 1
                     results[ri].dividends[di].include = false
+                    results[ri].dividends[di].exists = true
                 }
             }
             for xi in results[ri].realized.indices {
@@ -230,6 +260,7 @@ struct TradeImportView: View {
                 if let n = rplPool[k], n > 0 {
                     rplPool[k] = n - 1
                     results[ri].realized[xi].include = false
+                    results[ri].realized[xi].exists = true
                 }
             }
         }
@@ -250,8 +281,12 @@ struct TradeImportView: View {
     // MARK: 保存
 
     private func save() {
+        let existingDivUids = Set(dividends.map(\.uid))
+        let existingRplKeys = Set(realized.map { realizedKey($0) })
         for r in results where r.kind?.isDividend ?? false {
             for d in r.dividends where d.include {
+                let newUid = "dividend:csv:\(d.codeKey):\(StockSnapshot.dayKey(d.payDate)):\(Int(d.amountJPY.rounded()))"
+                if existingDivUids.contains(newUid) { continue }
                 let x = Dividend(codeKey: d.codeKey, name: d.name, recordDate: d.payDate,
                                  perShare: d.perShare, shares: d.shares)
                 x.kind = d.kind

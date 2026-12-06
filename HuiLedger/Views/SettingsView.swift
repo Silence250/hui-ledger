@@ -50,7 +50,10 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("设置")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+            }
             .fileExporter(isPresented: $showBackupExporter, document: backupDoc, contentType: .json,
                           defaultFilename: L("汇账本备份") + "-" + Date().formatted(.iso8601.year().month().day())) { result in
                 if case .success = result { backupMessage = L("备份已保存") }

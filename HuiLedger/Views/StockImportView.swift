@@ -22,6 +22,17 @@ struct StockImportView: View {
     @State private var dateGuessed = false
     @State private var editing: RowState?
     @State private var showResult = false
+    /// 这次截图里没出现的持仓（大概是卖掉了），勾上的就按「已卖出」处理
+    @State private var missing: [MissingState] = []
+
+    struct MissingState: Identifiable {
+        var id = UUID()
+        var codeKey = ""
+        var name = ""
+        var shares: Double = 0
+        var market = "JP"
+        var include = true
+    }
 
     struct RowState: Identifiable {
         var id = UUID()
@@ -38,6 +49,11 @@ struct StockImportView: View {
         var prevPrice: Double = -1
         var include = true
         var isNew = true
+        /// 和库里已有记录比：新增 / 有变化 / 没变
+        var state: Diff = .new
+        var changeNote = ""
+
+        enum Diff { case new, changed, same }
 
         var codeKey: String { code.isEmpty ? name : code }
         var shareScale: Double { market == "FUND" ? 0.0001 : 1 }
@@ -97,13 +113,56 @@ struct StockImportView: View {
 
                 if !rows.isEmpty {
                     Section {
+                        HStack {
+                            Text(verbatim: L("持仓 %lld 只", rows.count)).font(.callout.weight(.medium))
+                            Spacer()
+                            Button("全选") { setAll(true) }.font(.callout)
+                            Text(verbatim: "/").foregroundStyle(.tertiary)
+                            Button("全不选") { setAll(false) }.font(.callout)
+                        }
                         ForEach($rows) { $r in
                             rowView($r)
                         }
                     } header: {
-                        Text("持仓 \(rows.count) 只")
+                        HStack {
+                            Text(L("已选 %lld / %lld", rows.filter(\.include).count, rows.count))
+                            Spacer()
+                            if rows.contains(where: { $0.state == .same }) {
+                                Text(L("%lld 只没变化", rows.filter { $0.state == .same }.count))
+                            }
+                        }
                     } footer: {
-                        Text("和券商页面核对一下数量、成本、现价。识别错了就点那一行改。")
+                        Text("和库里一样的已经自动取消勾选（标「没变化」），只有新增和改动过的会保存。全部没变化也可以点保存，会记下今天的快照，曲线才连得上。识别错了就点那一行改。")
+                    }
+                }
+
+                if !missing.isEmpty {
+                    Section {
+                        HStack {
+                            Text(verbatim: L("截图里没有 %lld 只", missing.count)).font(.callout.weight(.medium))
+                            Spacer()
+                            Button("全选") { setAllMissing(true) }.font(.callout)
+                            Text(verbatim: "/").foregroundStyle(.tertiary)
+                            Button("全不选") { setAllMissing(false) }.font(.callout)
+                        }
+                        ForEach($missing) { m in
+                            HStack {
+                                Toggle("", isOn: m.include).labelsHidden()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(m.wrappedValue.name).font(.callout.weight(.medium))
+                                    Text(verbatim: L("原来 %@", Fmt.shares(m.wrappedValue.shares, market: m.wrappedValue.market)))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if m.wrappedValue.include {
+                                    Tag(text: "按已卖出", color: .orange)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("这次截图里没有的")
+                    } footer: {
+                        Text("这几个上次还在、这次截图里没出现，大概卖掉了。勾上就标记成「已卖出」，不再算进持仓和市值。如果这次只截了一部分（比如只截了美股），记得全部取消勾选。")
                     }
                 }
 
@@ -123,8 +182,9 @@ struct StockImportView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
+                    // 就算全部「没变化」也能保存——要把今天的快照记下来，曲线才连得上
                     Button("保存") { save() }
-                        .disabled(rows.filter(\.include).isEmpty && divs.filter(\.include).isEmpty)
+                        .disabled(rows.isEmpty && divs.isEmpty)
                 }
             }
             .onChange(of: pickerItems) { _, items in
@@ -134,6 +194,20 @@ struct StockImportView: View {
             .sheet(item: $editing) { r in
                 StockRowEdit(row: $rows[bindingIndex(r)])
             }
+            #if DEBUG
+            // 仅测试用：-preloadStock <目录> 打开界面时自动读这个目录的截图，方便截图核对
+            .task {
+                guard rows.isEmpty, divs.isEmpty else { return }
+                guard let dir = UserDefaults.standard.string(forKey: "preloadStock") else { return }
+                let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [])
+                    .filter { $0.lowercased().hasSuffix(".png") || $0.lowercased().hasSuffix(".jpg") }.sorted()
+                var datas: [Data] = []
+                for n in names {
+                    if let d = FileManager.default.contents(atPath: dir + "/" + n) { datas.append(d) }
+                }
+                await parse(datas)
+            }
+            #endif
         }
     }
 
@@ -151,10 +225,17 @@ struct StockImportView: View {
                     Text(r.wrappedValue.name).font(.callout.weight(.medium)).lineLimit(1)
                     if r.wrappedValue.market == "US" { Tag(text: "美股", color: .blue) }
                     else if r.wrappedValue.market == "FUND" { Tag(text: "基金", color: .purple) }
-                    if !r.wrappedValue.isNew { Tag(text: "已存在", color: .gray) }
+                    switch r.wrappedValue.state {
+                    case .new: Tag(text: "新增", color: .green)
+                    case .changed: Tag(text: "有变化", color: .orange)
+                    case .same: Tag(text: "没变化", color: .gray)
+                    }
                 }
                 Text(verbatim: "\(r.wrappedValue.code.isEmpty ? "" : r.wrappedValue.code + " · ")\(Fmt.shares(r.wrappedValue.shares, market: r.wrappedValue.market))　\(costLine(r.wrappedValue))")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if !r.wrappedValue.changeNote.isEmpty {
+                    Text(r.wrappedValue.changeNote).font(.caption2).foregroundStyle(.orange).lineLimit(2)
+                }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
@@ -283,8 +364,17 @@ struct StockImportView: View {
     }
 
     /// 和已有的数据比对：标出「已存在」
+    /// 全选 / 全不选
+    private func setAll(_ on: Bool) {
+        for i in rows.indices { rows[i].include = on }
+    }
+    private func setAllMissing(_ on: Bool) {
+        for i in missing.indices { missing[i].include = on }
+    }
+
     private func refreshFlags() {
         let byKey = Dictionary(stocks.map { ($0.codeKey, $0) }, uniquingKeysWith: { a, _ in a })
+        computeMissing()
         for i in rows.indices {
             rows[i].isNew = byKey[rows[i].codeKey] == nil
             if let old = byKey[rows[i].codeKey] {
@@ -304,17 +394,38 @@ struct StockImportView: View {
         }
     }
 
+    /// 这次截图里没出现的持仓：上次有、这次没有 → 大概卖掉了
+    /// 只在「这次截图覆盖了那个市场」时才提示，免得只截了美股却把日股当成卖掉
+    private func computeMissing() {
+        let seen = Set(rows.map(\.codeKey))
+        let seenMarkets = Set(rows.map(\.market))
+        let day = Calendar.current.startOfDay(for: snapshotDate)
+        missing = stocks
+            .filter { !$0.isClosed && $0.shares > 0 }
+            .filter { !seen.contains($0.codeKey) }
+            .filter { seenMarkets.contains($0.market) }
+            .filter { $0.snapshotDate < day }        // 补导入旧的日子时不提示
+            .sorted { $0.marketValueJPY > $1.marketValueJPY }
+            .map { st in
+                var m = MissingState()
+                m.codeKey = st.codeKey; m.name = st.name; m.shares = st.shares; m.market = st.market
+                m.include = true
+                return m
+            }
+    }
+
     // MARK: 保存
 
     private func save() {
-        Self.commit(context: context, rows: rows, divs: divs, snapshotDate: snapshotDate, fxRate: fxRate)
+        Self.commit(context: context, rows: rows, divs: divs, snapshotDate: snapshotDate, fxRate: fxRate,
+                    closing: missing.filter(\.include).map(\.codeKey))
         dismiss()
     }
 
     /// 保存到数据库（界面和调试测试共用）
     @discardableResult
     static func commit(context: ModelContext, rows: [RowState], divs: [DivState], snapshotDate: Date,
-                       fxRate: Double) -> (stocks: Int, snapshots: Int, dividends: Int) {
+                       fxRate: Double, closing: [String] = []) -> (stocks: Int, snapshots: Int, dividends: Int) {
         let cal = Calendar.current
         let stocks = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
         let snapshots = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
@@ -348,6 +459,20 @@ struct StockImportView: View {
             if r.currency == "USD", fxRate > 0 { s.fxRate = fxRate }
             s.snapshotDate = day
             s.isClosed = false
+        }
+
+        // 没勾的（没变化的）也记一下「今天见过」，下次才不会被当成卖掉了
+        for r in rows where !r.include {
+            byKey[r.codeKey]?.snapshotDate = day
+        }
+
+        // ①-2 截图里没有的：标记成已卖出（数量清零）
+        for key in closing {
+            guard let st = byKey[key], !st.isClosed else { continue }
+            st.shares = 0
+            st.isClosed = true
+            st.snapshotDate = day
+            st.updatedAt = Date()
         }
 
         // ② 当天的快照
@@ -417,13 +542,41 @@ struct StockImportView: View {
         var out = merged.values.sorted { $0.value(fx: 160) > $1.value(fx: 160) }
         let byKey = Dictionary(existing.map { ($0.codeKey, $0) }, uniquingKeysWith: { a, _ in a })
         for i in out.indices {
-            out[i].isNew = byKey[out[i].codeKey] == nil
-            if let old = byKey[out[i].codeKey] {
-                let sameDay = Calendar.current.isDate(old.snapshotDate, inSameDayAs: snapshotDate)
-                if out[i].valueJPY == 0, sameDay, old.valueJPY > 0 {
-                    out[i].valueJPY = old.valueJPY
-                    out[i].pnlJPY = old.pnlJPY
+            guard let old = byKey[out[i].codeKey] else {
+                out[i].isNew = true
+                out[i].state = .new
+                out[i].include = true
+                continue
+            }
+            out[i].isNew = false
+            let sameDay = Calendar.current.isDate(old.snapshotDate, inSameDayAs: snapshotDate)
+            if out[i].valueJPY == 0, sameDay, old.valueJPY > 0 {
+                out[i].valueJPY = old.valueJPY
+                out[i].pnlJPY = old.pnlJPY
+            }
+            // 和库里比：股数 / 成本 / 现价 / 是否有市值，全一样就算「没变」，不用再确认
+            let same = abs(out[i].shares - old.shares) < 0.0001
+                && abs(out[i].avgCost - old.avgCost) < 0.005
+                && abs(out[i].price - old.price) < 0.005
+                && out[i].currency == old.currency
+                && (out[i].valueJPY == 0 || abs(out[i].valueJPY - old.valueJPY) < 0.5)
+            if same {
+                out[i].state = .same
+                out[i].include = false
+            } else {
+                out[i].state = .changed
+                out[i].include = true
+                var notes: [String] = []
+                if abs(out[i].shares - old.shares) >= 0.0001 {
+                    notes.append(L("股数 %@ → %@", Fmt.shares(old.shares, market: old.market), Fmt.shares(out[i].shares, market: out[i].market)))
                 }
+                if abs(out[i].avgCost - old.avgCost) >= 0.005 {
+                    notes.append(L("成本 %@ → %@", old.avgCost.formatted(), out[i].avgCost.formatted()))
+                }
+                if abs(out[i].price - old.price) >= 0.005 {
+                    notes.append(L("现价 %@ → %@", old.price.formatted(), out[i].price.formatted()))
+                }
+                out[i].changeNote = notes.joined(separator: " · ")
             }
         }
         return out
@@ -434,6 +587,7 @@ struct StockImportView: View {
 struct StockRowEdit: View {
     @Binding var row: StockImportView.RowState
     @Environment(\.dismiss) private var dismiss
+    @State private var original: StockImportView.RowState?
 
     var body: some View {
         NavigationStack {
@@ -466,8 +620,16 @@ struct StockRowEdit: View {
             .sheetForm()
             .navigationTitle("修改这一行")
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    // 不保存直接退出：把这一行改回原样
+                    Button("关闭") {
+                        if let o = original { row = o }
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
+            .onAppear { if original == nil { original = row } }
         }
     }
 }

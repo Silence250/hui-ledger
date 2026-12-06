@@ -320,6 +320,28 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
     var profitJPY: Double { hasBrokerValue ? pnlJPY : marketValueJPY - costJPY }
     /// 盈亏百分比（按成本算）
     var profitPct: Double { let c = costJPY; return c > 0 ? profitJPY / c : 0 }
+
+    // MARK: 原币金额（美股就用美元，「直接显示美元」）
+
+    /// 市值（原币）：日元股就是日元，美股是美元
+    var marketValueNative: Double {
+        guard currency == "USD" else { return marketValueJPY }
+        return fx > 0 ? marketValueJPY / fx : price * shares * shareScale
+    }
+    /// 成本（原币）
+    var costNative: Double { avgCost * shares * shareScale }
+    /// 盈亏（原币）：券商给的日元盈亏按汇率折回去，没给就算差价
+    var profitNative: Double {
+        guard currency == "USD" else { return profitJPY }
+        return hasBrokerValue && fx > 0 ? pnlJPY / fx : marketValueNative - costNative
+    }
+    /// 今天涨跌（原币）
+    var dayChangeNative: Double {
+        guard currency == "USD" else { return dayChange }
+        if fx > 0 { return dayChange / fx }
+        if prevPrice > 0 { return (price - prevPrice) * shares * shareScale }
+        return 0
+    }
     /// 今天涨跌了多少日元
     var dayChange: Double {
         if dayChangeJPY != 0 { return dayChangeJPY }
@@ -380,6 +402,27 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
         self.pnlJPY = pnlJPY
         self.uid = UUID().uuidString
     }
+}
+
+/// 入金 / 出金：往证券账户追加的钱，或取出来的钱。
+/// 有了它，持仓曲线的「涨跌」才能和「我自己加的钱」分开算——
+/// 不然今天追 10 万买股票，曲线会显示成「涨了 10 万」。
+@Model final class CashFlow {
+    var uid: String = ""
+    var date: Date = Date()
+    var amountJPY: Double = 0        // 正数 = 入金，负数 = 出金
+    var note: String = ""
+    var source: String = "manual"    // manual / auto（以后可以自动从成交记录推）
+    var updatedAt: Date = Date()
+
+    init(date: Date, amountJPY: Double, note: String = "") {
+        self.date = date
+        self.amountJPY = amountJPY
+        self.note = note
+        self.uid = "cash:\(StockSnapshot.dayKey(date)):\(Int(amountJPY.rounded())):\(UUID().uuidString.prefix(8))"
+    }
+
+    var isDeposit: Bool { amountJPY >= 0 }
 }
 
 /// 已实现损益：一条 = 卖出一笔（或买入一笔）的成交记录，来自券商的「実現損益」CSV
@@ -594,6 +637,24 @@ enum Fmt {
         let n = v.formatted(.number.precision(.fractionLength(0)))
         return (v > 0 ? "+¥" : v < 0 ? "−¥" : "¥") + n.replacingOccurrences(of: "-", with: "")
     }
+    /// 美元：$1,234.56
+    static func usd(_ v: Double) -> String {
+        "$" + v.formatted(.number.precision(.fractionLength(2)))
+    }
+    /// 带正负号的美元：+$1,234.56 / −$1,234.56
+    static func signedUSD(_ v: Double) -> String {
+        let n = abs(v).formatted(.number.precision(.fractionLength(2)))
+        return (v > 0 ? "+$" : v < 0 ? "−$" : "$") + n
+    }
+    /// 按币种显示：美股 $1,234.56，其它 ¥1,234
+    static func native(_ v: Double, _ currency: String) -> String {
+        currency == "USD" ? usd(v) : jpy(v)
+    }
+    /// 按币种带正负号
+    static func signedNative(_ v: Double, _ currency: String) -> String {
+        currency == "USD" ? signedUSD(v) : signedYen(v)
+    }
+
     /// 百分比：+4.2% / −1.45%
     static func pct(_ v: Double, digits: Int = 1) -> String {
         let n = abs(v * 100).formatted(.number.precision(.fractionLength(digits)))

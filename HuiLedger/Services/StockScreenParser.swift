@@ -540,4 +540,49 @@ enum StockScreenParser {
         }
         return (rows, price, minimum)
     }
+
+    /// 按 y 把文字聚成「行」：同一行的字 y 差很小，行间距一般 40px 以上
+    static func rowBands(_ items: [OCRService.Item]) -> [[OCRService.Item]] {
+        guard !items.isEmpty else { return [] }
+        let sorted = items.sorted { $0.midY < $1.midY }
+        let tol = max(12, (sorted.map(\.h).reduce(0, +) / CGFloat(sorted.count)) * 0.45)
+        var bands: [[OCRService.Item]] = []
+        var cur: [OCRService.Item] = []
+        var curY = sorted[0].midY
+        for it in sorted {
+            if abs(it.midY - curY) <= tol {
+                cur.append(it)
+            } else {
+                if !cur.isEmpty { bands.append(cur) }
+                cur = [it]
+                curY = it.midY
+            }
+        }
+        if !cur.isEmpty { bands.append(cur) }
+        return bands
+    }
+
+    /// 这一格是「标签」还是「值」：带日期/纯数字的是值
+    static func isValueLike(_ text: String) -> Bool {
+        if matchMDY(text) != nil { return true }
+        let digits = text.filter(\.isNumber).count
+        return digits > 0 && digits >= text.count - 2
+    }
+
+    /// 一行里配对出 [(标签, 值)]：标签是左边的文字，值紧跟其后
+    static func labelValuePairs(_ band: [OCRService.Item]) -> [(label: String, value: String, labelItem: OCRService.Item)] {
+        let row = band.sorted { $0.x < $1.x }
+        var out: [(String, String, OCRService.Item)] = []
+        var i = 0
+        while i < row.count {
+            let it = row[i]
+            guard !isValueLike(it.text) else { i += 1; continue }
+            // 标签后面紧跟的那个就是值
+            var v = ""
+            if i + 1 < row.count, isValueLike(row[i + 1].text) { v = row[i + 1].text; i += 1 }
+            out.append((it.text, v, it))
+            i += 1
+        }
+        return out
+    }
 }

@@ -102,6 +102,11 @@ struct DividendDTO: SyncDTO {
     var amountJPY: Double, payDate: Date, status: Int, note: String
 }
 
+struct CashFlowDTO: SyncDTO {
+    var uid: String, updatedAt: Date
+    var date: Date, amountJPY: Double, note: String, source: String
+}
+
 struct TombDTO: Codable {
     var uid: String, kind: String, deletedAt: Date
 }
@@ -120,6 +125,7 @@ struct SyncSnapshot: Codable {
     var stockSnapshots: [StockSnapshotDTO]? = nil
     var dividends: [DividendDTO]? = nil
     var realizedPLs: [RealizedPLDTO]? = nil   // 已实现损益（更新版本加的）
+    var cashFlows: [CashFlowDTO]? = nil       // 入金 / 出金（更新版本加的）
 }
 
 extension Exchange: SyncModel {
@@ -341,6 +347,22 @@ extension RealizedPL: SyncModel {
     }
 }
 
+extension CashFlow: SyncModel {
+    static var kind: String { "CashFlow" }
+    var dto: CashFlowDTO {
+        .init(uid: uid, updatedAt: updatedAt, date: date, amountJPY: amountJPY, note: note, source: source)
+    }
+    func apply(_ d: CashFlowDTO, env: MergeEnv) {
+        date = d.date; amountJPY = d.amountJPY; note = d.note; source = d.source
+        uid = d.uid; updatedAt = d.updatedAt
+    }
+    static func make(_ d: CashFlowDTO, env: MergeEnv) -> CashFlow {
+        let f = CashFlow(date: d.date, amountJPY: d.amountJPY, note: d.note)
+        f.apply(d, env: env)
+        return f
+    }
+}
+
 @MainActor
 enum SyncStore {
     /// 正在写入对方发来的数据：这时不要自动改修改时间、不要生成删除记录。
@@ -379,7 +401,9 @@ enum SyncStore {
             dues: try ctx.fetch(FetchDescriptor<LoanDue>()).map(\.dto),
             stocks: try ctx.fetch(FetchDescriptor<Stock>()).map(\.dto),
             stockSnapshots: try ctx.fetch(FetchDescriptor<StockSnapshot>()).map(\.dto),
-            dividends: try ctx.fetch(FetchDescriptor<Dividend>()).map(\.dto))
+            dividends: try ctx.fetch(FetchDescriptor<Dividend>()).map(\.dto),
+            realizedPLs: try ctx.fetch(FetchDescriptor<RealizedPL>()).map(\.dto),
+            cashFlows: try ctx.fetch(FetchDescriptor<CashFlow>()).map(\.dto))
     }
 
     /// 把对方的快照合并进本机，返回有变化的条数
@@ -437,6 +461,7 @@ enum SyncStore {
         try run(Stock.self, s.stocks ?? [])
         try run(Dividend.self, s.dividends ?? [])
         try run(RealizedPL.self, s.realizedPLs ?? [])
+        try run(CashFlow.self, s.cashFlows ?? [])
         // 快照的明细（每只股票那天的市值）跟着快照走：先记下哪些快照会被更新，合并完再整体重建明细
         let localSnaps = try ctx.fetch(FetchDescriptor<StockSnapshot>())
         let localSnapByUID = Dictionary(localSnaps.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })

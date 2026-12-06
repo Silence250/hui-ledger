@@ -16,7 +16,9 @@ struct DashboardView: View {
     @State private var unit = 0                 // 0 人民币，1 日元
 
     struct StockCard {
-        var totalValue, profit, profitPct, today: Double
+        var totalValue, profit, profitPct, today: Double      // 日元部分（日股 + 基金）
+        var usdValue, usdProfit, usdToday: Double             // 美元部分（美股）
+        var hasUSD: Bool
         var count: Int
         var dateText: String
     }
@@ -25,13 +27,31 @@ struct DashboardView: View {
     private var stockCards: [StockCard] {
         let active = stocks.filter { !$0.isClosed && $0.shares > 0 }
         guard !active.isEmpty else { return [] }
-        let value = active.reduce(0) { $0 + $1.marketValueJPY }
-        let profit = active.reduce(0) { $0 + $1.profitJPY }
-        let cost = active.reduce(0) { $0 + $1.costJPY }
-        let today = active.reduce(0) { $0 + $1.dayChange }
+        // 日元、美元分开合计
+        let jp = active.filter { $0.currency != "USD" }
+        let us = active.filter { $0.currency == "USD" }
+        let value = jp.reduce(0) { $0 + $1.marketValueNative }
+        let profit = jp.reduce(0) { $0 + $1.profitNative }
+        let cost = jp.reduce(0) { $0 + $1.costNative }
+        let today = jp.reduce(0) { $0 + $1.dayChangeNative }
         let latest = active.map(\.snapshotDate).max() ?? Date()
         return [StockCard(totalValue: value, profit: profit, profitPct: cost > 0 ? profit / cost : 0,
-                          today: today, count: active.count, dateText: Fmt.monthDay(latest))]
+                          today: today,
+                          usdValue: us.reduce(0) { $0 + $1.marketValueNative },
+                          usdProfit: us.reduce(0) { $0 + $1.profitNative },
+                          usdToday: us.reduce(0) { $0 + $1.dayChangeNative },
+                          hasUSD: !us.isEmpty,
+                          count: active.count, dateText: Fmt.monthDay(latest))]
+    }
+
+    /// 日元 + 美元分开合计的显示（概览页那种小格子，用「/」隔开）
+    private func money(_ jpy: Double, _ currency: String, _ usd: Double, _ hasUSD: Bool) -> String {
+        let base = Fmt.jpy(jpy)
+        return hasUSD ? base + " / " + Fmt.usd(usd) : base
+    }
+    private func signedMoney(_ jpy: Double, _ usd: Double, _ hasUSD: Bool) -> String {
+        let base = Fmt.signedYen(jpy)
+        return hasUSD ? base + " / " + Fmt.signedUSD(usd) : base
     }
 
     /// 卖出成交的合计（从券商 CSV 导入的）
@@ -59,20 +79,25 @@ struct DashboardView: View {
                 if let s = stockCards.first {
                     Section("股票资产") {
                         NavigationLink { StockHomeView() } label: {
-                            VStack(spacing: 8) {
-                                HStack {
-                                    StatCell(title: "持仓总额", value: Fmt.jpy(s.totalValue), sub: L("%lld 只 · %@", s.count, s.dateText))
-                                    StatCell(title: "累计盈亏", value: Fmt.signedYen(s.profit), sub: Fmt.pct(s.profitPct))
-                                    StatCell(title: "今日", value: Fmt.signedYen(s.today), sub: nil)
+                            VStack(spacing: 10) {
+                                // 两列对齐：下面一格和上面一格的左边缘对得上
+                                HStack(alignment: .top, spacing: 10) {
+                                    StatCell(title: "持仓总额", value: money(s.totalValue, "JPY", s.usdValue, s.hasUSD),
+                                             sub: L("%lld 只 · %@", s.count, s.dateText))
+                                    StatCell(title: "累计盈亏", value: signedMoney(s.profit, s.usdProfit, s.hasUSD),
+                                             sub: Fmt.pct(s.profitPct))
                                 }
-                                if realizedSummary != nil || dividendYear > 0 {
-                                    HStack {
-                                        if let r = realizedSummary {
-                                            StatCell(title: "已实现损益", value: Fmt.signedYen(r.profit), sub: L("%lld 笔", r.count))
-                                        }
-                                        if dividendYear > 0 {
-                                            StatCell(title: "今年配当", value: Fmt.jpy(dividendYear), sub: L("税后"))
-                                        }
+                                HStack(alignment: .top, spacing: 10) {
+                                    StatCell(title: "今日", value: signedMoney(s.today, s.usdToday, s.hasUSD), sub: nil)
+                                    // 今年配当和「累计盈亏」同一列
+                                    StatCell(title: "今年配当", value: dividendYear > 0 ? Fmt.jpy(dividendYear) : "—",
+                                             sub: dividendYear > 0 ? L("税后") : L("还没有记录"))
+                                }
+                                if let r = realizedSummary {
+                                    HStack(alignment: .top, spacing: 10) {
+                                        StatCell(title: "已实现损益", value: Fmt.signedYen(r.profit),
+                                                 sub: L("%lld 笔", r.count))
+                                        Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
                                     }
                                 }
                             }

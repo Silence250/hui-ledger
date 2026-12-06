@@ -58,6 +58,7 @@ enum TradeCSV {
         var currency: String    // 原币
         var market: String      // JP / US / FUND
         var include = true
+        var exists = false      // 库里已经有了
 
         var codeKey: String { code.isEmpty ? name : code }
         var amountJPY: Double { grossJPY > 0 ? grossJPY : netJPY + taxJPY + foreignTaxJPY }
@@ -81,6 +82,7 @@ enum TradeCSV {
         var profitJPY: Double
         var fxRate: Double
         var include = true
+        var exists = false      // 库里已经有了
 
         var codeKey: String { code.isEmpty ? name : code }
     }

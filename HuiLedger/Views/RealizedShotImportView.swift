@@ -63,6 +63,14 @@ struct RealizedShotImportView: View {
                     }
 
                     Section {
+                        HStack {
+                            Text(verbatim: L("已选 %lld / %lld", rows.filter(\.include).count, rows.count))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("全选") { for i in rows.indices { rows[i].include = true } }.font(.callout)
+                            Text(verbatim: "/").foregroundStyle(.tertiary)
+                            Button("全不选") { for i in rows.indices { rows[i].include = false } }.font(.callout)
+                        }
                         ForEach($rows) { $r in
                             rowView($r)
                         }

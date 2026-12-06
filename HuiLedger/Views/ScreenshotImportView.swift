@@ -146,9 +146,11 @@ private struct ReviewRowView: View {
             }
             DatePicker("时间", selection: $row.date).font(.caption)
             HStack {
-                TextField("人民币", value: $row.cny, format: .number).textFieldStyle(.roundedBorder)
+                DecimalTextField(value: $row.cny, prompt: L("人民币"))
+                    .textFieldStyle(.roundedBorder)
                 Text("元 ←")
-                TextField("日元", value: $row.jpy, format: .number).textFieldStyle(.roundedBorder)
+                DecimalTextField(value: $row.jpy, prompt: L("日元"))
+                    .textFieldStyle(.roundedBorder)
                 Text("円")
             }
             .font(.callout)

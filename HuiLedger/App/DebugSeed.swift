@@ -25,6 +25,101 @@ enum DebugSeed {
         try? context.save()
     }
 
+    /// 仅调试版：-testAxis YES 打印曲线横轴会标哪几天（确认不会重复显示同一天）
+    @MainActor static func runAxisTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testAxis") else { return }
+        let snaps = ((try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []).sorted { $0.date < $1.date }
+        let days = snaps.map(\.date)
+        print("AXIS 快照 \(days.count) 天：\(days.map { StockSnapshot.dayKey($0) })")
+        let unique = Set(days.map { StockSnapshot.dayKey($0) }).count
+        print("AXIS 不同日期数=\(unique) → \(unique >= 3 ? "画曲线" : "显示「无数据」")")
+        guard days.count > 1 else { print("AXIS 不足两天"); exit(0) }
+        let want = min(4, days.count)
+        var picked: [Date] = []
+        for i in 0..<want {
+            let idx = Int((Double(i) * Double(days.count - 1) / Double(want - 1)).rounded())
+            let d = days[min(max(idx, 0), days.count - 1)]
+            if !picked.contains(where: { StockSnapshot.dayKey($0) == StockSnapshot.dayKey(d) }) { picked.append(d) }
+        }
+        print("AXIS 横轴标：\(picked.map { StockSnapshot.dayKey($0) })  重复=\(Set(picked.map { StockSnapshot.dayKey($0) }).count != picked.count)")
+        exit(0)
+    }
+
+    /// 仅调试版：-testCashSync YES 检查入金/出金能不能跟着局域网同步传过去
+    @MainActor static func runCashSyncTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testCashSync") else { return }
+        let cal = Calendar.current
+        context.insert(CashFlow(date: cal.startOfDay(for: Date()), amountJPY: 50000, note: "测试入金"))
+        context.insert(CashFlow(date: cal.startOfDay(for: Date()), amountJPY: -20000, note: "测试出金"))
+        try? context.save()
+        guard let snap = try? SyncStore.snapshot(context, deviceID: "A", deviceName: "测试机") else {
+            print("CASHSYNC 生成快照失败"); exit(1)
+        }
+        print("CASHSYNC 发出去 cashFlows=\(snap.cashFlows?.count ?? -1) realized=\(snap.realizedPLs?.count ?? -1)")
+        // 换个空库合并进去
+        guard let url = FileManager.default.temporaryDirectory.appendingPathComponent("cashsync_target.store") as URL? else { exit(1) }
+        try? FileManager.default.removeItem(at: url)
+        let schema = Schema([Exchange.self, Loan.self, Repayment.self, LedgerEntry.self, LoanDraw.self, LoanDue.self,
+                             Tombstone.self, Stock.self, StockSnapshot.self, StockSnapshotLine.self, Dividend.self,
+                             RealizedPL.self, CashFlow.self])
+        guard let target = try? ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url)) else {
+            print("CASHSYNC 建库失败"); exit(1)
+        }
+        let ctx2 = ModelContext(target)
+        let n = (try? SyncStore.merge(snap, into: ctx2)) ?? -1
+        let got = (try? ctx2.fetch(FetchDescriptor<CashFlow>())) ?? []
+        print("CASHSYNC 合并 changed=\(n) 对方库里 cashFlows=\(got.count) 合计=\(got.reduce(0) { $0 + $1.amountJPY })",
+              "明细=\(got.map { "\($0.note)\(Int($0.amountJPY))" }.sorted())")
+        exit(0)
+    }
+
+    /// 仅调试版：-testDecimal YES 检查小数输入框的解析（手机打不出「.」那个 bug）
+    @MainActor static func runDecimalTest() {
+        guard UserDefaults.standard.bool(forKey: "testDecimal") else { return }
+        let cases = ["170.88", "170.", "170", ".5", "1,234.5", "0.", "-12.5", "", "170..8", "1,234", "abc", "170.88.9"]
+        for c in cases {
+            print("DEC 输入「\(c)」→ \(DecimalTextField.parse(c)) → 回显「\(DecimalTextField.show(DecimalTextField.parse(c)))」")
+        }
+        exit(0)
+    }
+
+    /// 仅调试版：-seedChart YES 造 10 天的持仓快照 + 2 笔入金/出金，用来看曲线长什么样
+    @MainActor static func seedChart(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "seedChart") else { return }
+        let snaps = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
+        guard let base = snaps.max(by: { $0.date < $1.date }) else { return }
+        let cal = Calendar.current
+        // 往回补 9 天，数值做点波动
+        let shape: [Double] = [0.86, 0.90, 0.885, 0.94, 0.975, 0.95, 1.02, 1.06, 1.03, 1.0]
+        for (i, f) in shape.enumerated() {
+            guard let d = cal.date(byAdding: .day, value: -(shape.count - 1 - i), to: base.date) else { continue }
+            let day = cal.startOfDay(for: d)
+            // 已有同一天的快照就复用，别插两条
+            if let old = snaps.first(where: { StockSnapshot.dayKey($0.date) == StockSnapshot.dayKey(day) }) {
+                old.totalValueJPY = base.totalValueJPY * f
+                old.totalCostJPY = base.totalCostJPY
+                old.totalPnlJPY = old.totalValueJPY - old.totalCostJPY
+                old.dayChangeJPY = 1200
+                continue
+            }
+            let s = StockSnapshot(date: day)
+            s.totalValueJPY = base.totalValueJPY * f
+            s.totalCostJPY = base.totalCostJPY
+            s.totalPnlJPY = s.totalValueJPY - s.totalCostJPY
+            s.dayChangeJPY = 1200
+            context.insert(s)
+        }
+        if UserDefaults.standard.bool(forKey: "seedChartFlow") {
+            if let d1 = cal.date(byAdding: .day, value: -6, to: base.date) {
+                context.insert(CashFlow(date: cal.startOfDay(for: d1), amountJPY: 100000, note: "追加入金"))
+            }
+            if let d2 = cal.date(byAdding: .day, value: -3, to: base.date) {
+                context.insert(CashFlow(date: cal.startOfDay(for: d2), amountJPY: -40000, note: "取出来用"))
+            }
+        }
+        try? context.save()
+    }
+
     /// 仅调试版：-testBackupOut <路径> 把当前数据导出成备份文件；-testRestoreIn <路径> 从备份恢复。做完打印条数并退出
     @MainActor static func runBackupTest(context: ModelContext) {
         let ud = UserDefaults.standard
@@ -163,7 +258,38 @@ enum DebugSeed {
         }
         for d in divs { print("STOCKTEST div \(Fmt.fullDay(d.recordDate)) per=\(d.perShare) pay=\(String(describing: d.payDate)) confirmed=\(d.confirmed)") }
         for round in 1...2 {
-            StockImportView.commit(context: context, rows: rows, divs: divs, snapshotDate: day, fxRate: gotFX ?? 0)
+            // 第二轮：重新解析一遍，看看「没变化」判定对不对（应该全部取消勾选）
+            if round == 2 {
+                let again = StockImportView.makeRows(parsedRows,
+                    existing: (try? context.fetch(FetchDescriptor<Stock>())) ?? [], snapshotDate: day)
+                let same = again.filter { $0.state == .same }.count
+                let changed = again.filter { $0.state == .changed }.count
+                let fresh = again.filter { $0.state == .new }.count
+                print("STOCKTEST 第二次解析：没变化=\(same) 有变化=\(changed) 新增=\(fresh) 已勾选=\(again.filter(\.include).count)")
+                for r in again where r.state != .same { print("STOCKTEST   非没变化 \(r.name) \(r.state) \(r.changeNote)") }
+                // 模拟：库里股数被改过 / 有一只已经卖掉不在截图里（只在 -testStockDiff 时做）
+                if UserDefaults.standard.bool(forKey: "testStockDiff"), let target = ((try? context.fetch(FetchDescriptor<Stock>())) ?? []).first(where: { $0.code == "9531" }) {
+                    target.shares = 60
+                }
+                if UserDefaults.standard.bool(forKey: "testStockDiff") {
+                    let ghost = Stock(code: "9999", name: "已经卖掉的股票", market: "JP", currency: "JPY")
+                    ghost.shares = 100; ghost.price = 1000; ghost.avgCost = 900
+                    ghost.snapshotDate = Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day
+                    context.insert(ghost)
+                    try? context.save()
+                }
+                let changed2 = StockImportView.makeRows(parsedRows,
+                    existing: (try? context.fetch(FetchDescriptor<Stock>())) ?? [], snapshotDate: day)
+                for r in changed2 where r.state == .changed {
+                    print("STOCKTEST 改动识别 \(r.name) → \(r.changeNote) 已勾选=\(r.include)")
+                }
+                let seen = Set(changed2.map(\.codeKey))
+                let miss = ((try? context.fetch(FetchDescriptor<Stock>())) ?? [])
+                    .filter { !$0.isClosed && $0.shares > 0 && !seen.contains($0.codeKey) }
+                print("STOCKTEST 截图里没有的：\(miss.map(\.name))")
+            }
+            StockImportView.commit(context: context, rows: rows, divs: divs, snapshotDate: day, fxRate: gotFX ?? 0,
+                                   closing: [])
             let all = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
             let active = all.filter { !$0.isClosed && $0.shares > 0 }
             let sn = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
@@ -171,6 +297,18 @@ enum DebugSeed {
             print("STOCKTEST round\(round) stocks=\(all.count)(active \(active.count)) value=\(active.reduce(0) { $0 + $1.marketValueJPY })",
                   "cost=\(active.reduce(0) { $0 + $1.costJPY }) pnl=\(active.reduce(0) { $0 + $1.profitJPY })",
                   "today=\(active.reduce(0) { $0 + $1.dayChange }) snaps=\(sn.count) divs=\(dv.count) 到手=\(dv.reduce(0) { $0 + $1.amountJPY })")
+            if ud.bool(forKey: "testStockNative") {
+                for s in active {
+                    print("STOCKTEST 原币 \(s.name) [\(s.currency)] 市值\(Fmt.native(s.marketValueNative, s.currency))",
+                          "盈亏\(Fmt.signedNative(s.profitNative, s.currency)) \(Fmt.pct(s.profitPct))",
+                          "今日\(Fmt.signedNative(s.dayChangeNative, s.currency)) 成本\(Fmt.native(s.costNative, s.currency))")
+                }
+                let jp = active.filter { $0.currency != "USD" }, us = active.filter { $0.currency == "USD" }
+                print("STOCKTEST 分币种 日元市值=\(Fmt.jpy(jp.reduce(0) { $0 + $1.marketValueNative }))",
+                      "美元市值=\(Fmt.usd(us.reduce(0) { $0 + $1.marketValueNative }))",
+                      "日元盈亏=\(Fmt.signedYen(jp.reduce(0) { $0 + $1.profitNative }))",
+                      "美元盈亏=\(Fmt.signedUSD(us.reduce(0) { $0 + $1.profitNative }))")
+            }
         }
         // 换一天再导一次，验证曲线有两天的点、同一天重导不重复
         if let day2 = Calendar.current.date(byAdding: .day, value: 1, to: day) {
@@ -178,6 +316,22 @@ enum DebugSeed {
             let sn = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
             let dv = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
             print("STOCKTEST 第二天 snaps=\(sn.count) divs=\(dv.count) lines=\(sn.map { $0.lines?.count ?? 0 })")
+        }
+        // 验证「截图里没有 → 按卖出处理」：加一只假的，再用 closing 关掉它
+        if ud.bool(forKey: "testStockClose") {
+            let ghost = Stock(code: "9998", name: "测试卖掉", market: "JP", currency: "JPY")
+            ghost.shares = 100; ghost.price = 1000; ghost.avgCost = 900
+            ghost.snapshotDate = Calendar.current.date(byAdding: .day, value: -1, to: day) ?? day
+            context.insert(ghost)
+            try? context.save()
+            let before = ((try? context.fetch(FetchDescriptor<Stock>())) ?? []).filter { !$0.isClosed && $0.shares > 0 }
+            print("STOCKTEST 卖出前 active=\(before.count) value=\(before.reduce(0) { $0 + $1.marketValueJPY })")
+            StockImportView.commit(context: context, rows: [], divs: [], snapshotDate: day, fxRate: gotFX ?? 0,
+                                   closing: ["9998"])
+            let after = ((try? context.fetch(FetchDescriptor<Stock>())) ?? []).filter { !$0.isClosed && $0.shares > 0 }
+            let sn = ((try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []).first { StockSnapshot.dayKey($0.date) == StockSnapshot.dayKey(day) }
+            print("STOCKTEST 卖出后 active=\(after.count) value=\(after.reduce(0) { $0 + $1.marketValueJPY })",
+                  "当天快照=\(sn?.totalValueJPY ?? -1) 行数=\(sn?.lines?.count ?? -1)")
         }
         if ud.bool(forKey: "testStockExit") { exit(0) }
     }
@@ -245,23 +399,33 @@ enum DebugSeed {
                   let got = try? OCRService.recognizeItemsWithSize(imageData: d) else { print("SHOTTEST skip \(f)"); continue }
 
             let info = DividendInfoParser.parse(got.items, imageSize: got.size)
-            print("SHOTTEST \(f) 配当信息=\(info.isDividendInfoPage) code=\(info.code) name=\(info.name) 现价=\(info.price) 年間=\(info.perYear)",
-                  "配当落日=\(info.exDate.map { Fmt.fullDay($0) } ?? "-") 入金予定日=\(info.lastPayDate.map { Fmt.fullDay($0) } ?? "-")")
+            print("SHOTTEST \(f) 配当页=\(info.isDividendInfoPage) 完整=\(info.isComplete) code=\(info.code) name=\(info.name) 美股=\(info.isUS) 现价=\(info.price) 年間=\(info.perYear) \(info.currency)",
+                  "権利落=\(info.exDate.map { Fmt.fullDay($0) } ?? "-") 支払/入金=\(info.lastPayDate.map { Fmt.fullDay($0) } ?? "-")")
             if info.isDividendInfoPage {
-                let stock = stocks.first { $0.code == info.code }
-                // 年回数：同股票历史里同一年最多几条，没有就 2
+                let stock = stocks.first { !$0.code.isEmpty && info.code.hasPrefix($0.code) }
                 let mine = ((try? context.fetch(FetchDescriptor<Dividend>())) ?? []).filter { $0.codeKey == (stock?.codeKey ?? info.code) }
                 var perYear = [Int: Int]()
                 for x in mine { perYear[Calendar.current.component(.year, from: x.recordDate), default: 0] += 1 }
-                let times = mine.isEmpty ? 2 : max(1, min(4, perYear.values.max() ?? 1))
+                let times = mine.isEmpty ? (info.isUS ? 4 : 2) : max(1, min(4, perYear.values.max() ?? 1))
+                let fx = stock?.fxRate ?? 158
                 var record = info.exDate.map { Calendar.current.date(byAdding: .day, value: 1, to: $0) ?? $0 } ?? Date()
-                var pay = Date()
+                let cycle = max(1, 12 / times)
+                while record < Calendar.current.startOfDay(for: Date()) {
+                    record = Calendar.current.date(byAdding: .month, value: cycle, to: record) ?? record
+                }
+                // 入金日：页面上「権利落 → 支払」的间隔优先，其次历史，最后 3 个月
+                var pay: Date
                 var known = false
                 if let last = info.lastPayDate, last > Date() { pay = last; known = true }
-                else { pay = DividendPlan.estimate(recordDate: record, codeKey: stock?.codeKey ?? info.code, all: mine) }
-                if info.exDate == nil { record = Date() }
+                else if let last = info.lastPayDate, let ex = info.exDate, last > ex {
+                    let gap = Calendar.current.dateComponents([.day], from: ex, to: last).day ?? 0
+                    pay = Calendar.current.date(byAdding: .day, value: max(gap, 1), to: record) ?? record
+                } else {
+                    pay = DividendPlan.estimate(recordDate: record, codeKey: stock?.codeKey ?? info.code, all: mine)
+                }
                 plans.append((stock?.codeKey ?? info.code, stock?.name ?? info.name, info.perYear, times,
                               record, pay, known, stock?.shares ?? 0))
+                print("SHOTTEST   → 期数\(times) 汇率\(fx) 第1期 権利\(Fmt.fullDay(record)) 入金\(Fmt.fullDay(pay)) 每期每株\(info.perYear / Double(times) * (info.isUS ? fx : 1)) 股数\(stock?.shares ?? 0)")
             }
 
             let real = RealizedScreenParser.parse(got.items, imageSize: got.size)

@@ -57,6 +57,10 @@ struct RootView: View {
             DebugSeed.runBankImportTest(context: context)
             DebugSeed.runLoanCheckTest(context: context)
             DebugSeed.runStockImportTest(context: context)
+            DebugSeed.runCashSyncTest(context: context)
+            DebugSeed.runDecimalTest()
+            DebugSeed.seedChart(context: context)
+            DebugSeed.runAxisTest(context: context)
             DebugSeed.runCSVTest(context: context)
             DebugSeed.runShotTest(context: context)
             if UserDefaults.standard.bool(forKey: "openRealizedShot") { tab = 9 }
@@ -95,16 +99,89 @@ struct AmountField: View {
     var body: some View {
         LabeledContent(title) {
             HStack(spacing: 6) {
-                TextField(title, value: Binding<Double?>(get: { value == 0 ? nil : value }, set: { value = $0 ?? 0 }),
-                          format: .number, prompt: Text("0"))
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    #if os(iOS)
-                    .keyboardType(.decimalPad)
-                    #endif
+                DecimalTextField(value: $value)
                 if let suffix { Text(suffix).foregroundStyle(.secondary) }
             }
         }
+    }
+}
+
+/// 数字输入框（能用小数点）
+///
+/// 原来用 `TextField(value:format:)`，手机键盘上「.」打不出来：一按「.」，
+/// 格式化器立刻把 "170." 解析成 170 再重新格式化回 "170"，点就被吃掉了。
+/// 所以这里用字符串中转——输入过程中只解析、不回写，失焦才规整。
+struct DecimalTextField: View {
+    @Binding var value: Double
+    var prompt: String = "0"
+    /// 弹出时自动聚焦（记一笔那种直接要输入的场合）
+    var autoFocus: Bool = false
+
+    @State private var text: String = ""
+    @State private var didAutoFocus = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(verbatim: prompt))
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            #if os(iOS)
+            .keyboardType(.decimalPad)
+            #endif
+            .focused($focused)
+            .onAppear {
+                text = Self.show(value)
+                if autoFocus, !didAutoFocus {
+                    didAutoFocus = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
+                }
+            }
+            .onChange(of: text) { _, t in
+                let v = Self.parse(t)
+                if abs(v - value) > 0.0000001 { value = v }
+            }
+            .onChange(of: value) { _, v in
+                // 外面改了值（切换了对象、按钮加减），输入中不打断
+                if !focused, abs(Self.parse(text) - v) > 0.0000001 { text = Self.show(v) }
+            }
+            .onChange(of: focused) { _, f in
+                if !f { text = Self.show(value) }
+            }
+    }
+
+    /// "170.88" / "170," / "-12" → 数字。随手打乱也能救回来。
+    ///
+    /// 逗号分两种情况：`1,234` 是千分位（日本习惯），`0,5` 是小港点（少数人这么打）。
+    /// 判断依据：字符串里没有「.」，且逗号后面只有 1～2 位数字 → 当小数点。
+    static func parse(_ t: String) -> Double {
+        let s = t.replacingOccurrences(of: "−", with: "-")
+        let hasDot = s.contains(".")
+        var commaAsDecimal = false
+        if !hasDot, s.filter({ $0 == "," }).count == 1, let i = s.firstIndex(of: ",") {
+            let after = s[s.index(after: i)...]
+            if !after.isEmpty, after.count <= 2, after.allSatisfy({ $0.isNumber }) { commaAsDecimal = true }
+        }
+        var out = ""
+        var dotSeen = false
+        for ch in s {
+            if ch.isNumber {
+                out.append(ch)
+            } else if ch == "." || (ch == "," && commaAsDecimal) {
+                if !dotSeen { out.append("."); dotSeen = true }
+            } else if ch == "-" {
+                if out.isEmpty { out.append("-") }
+            }
+            // 其它字符（含千分位逗号、空格）直接丢掉
+        }
+        if out == "-" || out == "." || out == "-." { return 0 }
+        return Double(out) ?? 0
+    }
+
+    /// 数字 → 输入框里的文字（不带千分位，方便继续输入）
+    static func show(_ v: Double) -> String {
+        if v == 0 { return "" }
+        if v == v.rounded(), abs(v) < 1e15 { return String(format: "%.0f", v) }
+        return v.formatted(.number.precision(.fractionLength(0...6)).grouping(.never))
     }
 }
 

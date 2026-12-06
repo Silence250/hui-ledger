@@ -69,11 +69,7 @@ struct AssistantView: View {
                         }
                     HStack {
                         Text("目标：1 元 ≤")
-                        TextField("例如 23.5", value: $targetRate, format: .number.precision(.fractionLength(0...4)))
-                            .multilineTextAlignment(.trailing)
-                            #if os(iOS)
-                            .keyboardType(.decimalPad)
-                            #endif
+                        DecimalTextField(value: $targetRate, prompt: "23.5")
                         Text("円")
                     }
                     if let lo = history.suffix(90).map(\.rate).min(), let cur = history.last?.rate {

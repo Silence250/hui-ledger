@@ -37,6 +37,7 @@ struct LedgerEditView: View {
     @State private var fromMonth = 1            // 从几月开始
     @State private var applyToLater = true      // 修改固定开销时，之后月份一起改
     @FocusState private var amountFocused: Bool
+    @State private var autoFocusAmount = false
 
     private var cal: Calendar { Calendar.current }
     /// 固定开销会生成的日期：选中日期所在年份，fromMonth～12 月，每月同一天（小月取月末）
@@ -75,14 +76,10 @@ struct LedgerEditView: View {
                     .labelsHidden()
 
                     HStack(alignment: .firstTextBaseline) {
-                        TextField("金额", value: $amount, format: .number, prompt: Text("0"))
-                            .labelsHidden()
+                        DecimalTextField(value: Binding(get: { amount ?? 0 }, set: { amount = $0 == 0 ? nil : $0 }),
+                                         autoFocus: autoFocusAmount)
                             .font(.system(size: 34, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                            .focused($amountFocused)
-                            #if os(iOS)
-                            .keyboardType(.decimalPad)
-                            #endif
                         Picker("币种", selection: $currency) {
                             Text("日元").tag("JPY")
                             Text("人民币").tag("CNY")
@@ -180,6 +177,7 @@ struct LedgerEditView: View {
                 } else {
                     currency = lastCurrency
                     amountFocused = true
+                    autoFocusAmount = true
                 }
             }
             .onChange(of: kind) { _, k in

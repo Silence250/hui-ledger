@@ -468,8 +468,7 @@ struct LoanDrawEditView: View {
                             HStack {
                                 Text("年利率")
                                 Spacer()
-                                TextField("年利率", value: $rate, format: .number.precision(.fractionLength(0...3)))
-                                    .multilineTextAlignment(.trailing).labelsHidden().frame(width: 80)
+                                DecimalTextField(value: $rate).frame(width: 80)
                                 Text("%")
                             }
                             Stepper(value: $left, in: 0...120) {
@@ -666,9 +665,7 @@ struct LoanEditView: View {
                         HStack {
                             Text("年利率")
                             Spacer()
-                            TextField("年利率", value: $annualRate, format: .number.precision(.fractionLength(0...3)))
-                                .multilineTextAlignment(.trailing).labelsHidden()
-                                .frame(width: 80)
+                            DecimalTextField(value: $annualRate).frame(width: 80)
                             Text("%")
                         }
                         Stepper(value: $termMonths, in: 0...600) {

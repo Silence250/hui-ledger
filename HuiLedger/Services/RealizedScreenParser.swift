@@ -84,7 +84,7 @@ enum RealizedScreenParser {
     // MARK: - 每一笔
 
     private static func parseRows(_ items: [OCRService.Item], width: CGFloat) -> [Row] {
-        let bands = cluster(items)
+        let bands = StockScreenParser.rowBands(items)
         var rows: [Row] = []
 
         for (bi, band) in bands.enumerated() {
@@ -132,26 +132,5 @@ enum RealizedScreenParser {
             rows.append(row)
         }
         return rows
-    }
-
-    /// 按 y 把文字聚成「层」：同一行的字 y 差很小，相邻行差 40px 以上
-    private static func cluster(_ items: [OCRService.Item]) -> [[OCRService.Item]] {
-        guard !items.isEmpty else { return [] }
-        let sorted = items.sorted { $0.midY < $1.midY }
-        let tol = max(12, (sorted.map(\.h).reduce(0, +) / CGFloat(sorted.count)) * 0.45)
-        var bands: [[OCRService.Item]] = []
-        var cur: [OCRService.Item] = []
-        var curY = sorted[0].midY
-        for it in sorted {
-            if abs(it.midY - curY) <= tol {
-                cur.append(it)
-            } else {
-                if !cur.isEmpty { bands.append(cur) }
-                cur = [it]
-                curY = it.midY
-            }
-        }
-        if !cur.isEmpty { bands.append(cur) }
-        return bands
     }
 }
