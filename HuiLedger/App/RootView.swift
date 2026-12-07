@@ -24,6 +24,11 @@ struct RootView: View {
                 NavigationStack { StockHomeView() }
                     .tabItem { Label("股票", systemImage: "chart.line.uptrend.xyaxis") }.tag(5)
             }
+            // 仅调试版：-openLoans YES 直接进借款页，方便截图检查对齐
+            if UserDefaults.standard.bool(forKey: "openLoans") {
+                NavigationStack { LoanHomeView() }
+                    .tabItem { Label("借款", systemImage: "creditcard") }.tag(11)
+            }
             if UserDefaults.standard.bool(forKey: "openRealized") {
                 NavigationStack { RealizedListView() }
                     .tabItem { Label("收益记录", systemImage: "list.bullet.rectangle") }.tag(7)
@@ -56,6 +61,8 @@ struct RootView: View {
             DebugSeed.runLoanImportTest(context: context)
             DebugSeed.runLoanSummary(context: context)
             DebugSeed.runLoanLinkTest(context: context)
+            DebugSeed.runCardShot(context: context)
+            DebugSeed.runCbeTest(context: context)
             DebugSeed.runBankImportTest(context: context)
             DebugSeed.runLoanCheckTest(context: context)
             DebugSeed.runStockImportTest(context: context)
@@ -80,6 +87,7 @@ struct RootView: View {
             else if UserDefaults.standard.bool(forKey: "openRealized") { tab = 7 }
             else if UserDefaults.standard.bool(forKey: "openDividends") { tab = 6 }
             else if UserDefaults.standard.bool(forKey: "openStock") { tab = 5 }
+            else if UserDefaults.standard.bool(forKey: "openLoans") { tab = 11 }
             else { tab = DebugSeed.initialTab }
             #if os(macOS)
             DebugSnapshot.runIfRequested()

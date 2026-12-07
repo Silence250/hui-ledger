@@ -22,6 +22,8 @@ struct LoanImportView: View {
     @State private var merged = LoanScreenResult()
     @State private var bankResults: [LoanBankResult] = []
     @State private var bank: LoanBankResult?
+    @State private var cbePages: [LoanCbeResult] = []      // 中银E贷：每张截图一条
+    @State private var cbe: LoanCbeResult?                 // 合并后的结果
     @State private var importPaid = true
     @State private var showPaidDetail = false
     @State private var draws: [DrawRow] = []
@@ -41,6 +43,8 @@ struct LoanImportView: View {
         let id: String
         var amount: Double
         var date: Date
+        var principal: Double = -1       // 其中本金，-1 = 不知道
+        var interest: Double = -1        // 其中利息
         var guessed: Bool
         var group = -1
         var include = true
@@ -58,7 +62,8 @@ struct LoanImportView: View {
 
     private var loan: Loan? { loans.first { $0.uid == loanUID && !loanUID.isEmpty } }
     private var canSave: Bool {
-        (loan != nil || !newName.trimmingCharacters(in: .whitespaces).isEmpty) && (!merged.isEmpty || bank != nil)
+        (loan != nil || !newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            && (!merged.isEmpty || bank != nil || cbe != nil)
     }
 
     var body: some View {
@@ -83,7 +88,7 @@ struct LoanImportView: View {
                     Button { pasteImages() } label: { Label("粘贴剪贴板里的截图", systemImage: "doc.on.clipboard") }
                     Button { showFileImporter = true } label: { Label("从文件选择", systemImage: "folder") }
                 } footer: {
-                    Text("支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。")
+                    Text("支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认；中银 E 贷的「用款记录 / 用款明细 / 还款记录 / 还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。")
                 }
 
                 if let bank, bank.hasSummary {
@@ -97,6 +102,7 @@ struct LoanImportView: View {
                 if let message { Text(message).foregroundStyle(.secondary) }
 
                 if let bank { bankSection(bank) }
+                if let cbe { cbeSection(cbe) }
                 yearGroupSection
                 if !merged.isEmpty { summarySection }
                 if !draws.isEmpty {
@@ -180,6 +186,94 @@ struct LoanImportView: View {
     }
 
     // MARK: - 识别结果
+
+    // MARK: - 中银 E 贷
+
+    /// 中国银行「中银 E 贷」：一个平台下好几笔用款，每笔各自分期
+    @ViewBuilder private func cbeSection(_ c: LoanCbeResult) -> some View {
+        Section {
+            if !c.pages.isEmpty { LabeledContent("认出的页面", value: c.pages.joined(separator: L("、"))) }
+            if let n = c.declaredCount {
+                LabeledContent("待还款", value: L("%lld 笔", n))
+            }
+            if !c.draws.isEmpty {
+                LabeledContent("借入", value: Fmt.cny(c.draws.reduce(0) { $0 + $1.amount }))
+                LabeledContent("未还本金", value: Fmt.cny(c.draws.reduce(0) { $0 + $1.principalLeft }))
+                let lefts = c.draws.compactMap { $0.interestLeft }
+                if !lefts.isEmpty {
+                    LabeledContent("剩余利息（按计划）", value: Fmt.cny(lefts.reduce(0, +)))
+                }
+            }
+            if !c.repays.isEmpty {
+                LabeledContent("还款记录", value: L("%lld 笔，共 %@", c.repays.count, Fmt.cny(c.repays.reduce(0) { $0 + $1.amount })))
+                let interest = c.repays.reduce(0) { $0 + max(0, $1.interest) }
+                LabeledContent("累计已付利息", value: Fmt.cny(interest))
+            }
+        } header: {
+            Text("中银 E 贷")
+        } footer: {
+            Text("每笔「用款」就是一笔借款：用款日、贷款金额、未还本金、年利率、期限和还款方式都取自「用款明细」页。剩余的利息按「还款计划」一期期加起来，和银行页面一分不差。")
+        }
+
+        // 每笔用款
+        Section {
+            ForEach(Array(c.draws.enumerated()), id: \.offset) { i, d in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(L("借 %@", Fmt.cny(d.amount))).font(.headline)
+                        Tag(text: LocalizedStringKey(RepayMethod(rawValue: d.method)?.title ?? "-"), color: .blue)
+                        Spacer()
+                        Text(L("还欠本金 %@", Fmt.cny(d.principalLeft))).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 8) {
+                        Text(Fmt.fullDay(d.drawDate))
+                        if d.rate > 0 { Text(String(format: "年息 %.2f%%", d.rate)) }
+                        if d.termMonths > 0 { Text(L("%lld 个月", d.termMonths)) }
+                        if let n = d.periodsLeft { Text(L("还剩 %lld 期", n)) }
+                        if let v = d.interestLeft { Text(L("剩余利息 %@", Fmt.cny(v))) }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    if let rs = c.repaysByDraw[i], !rs.isEmpty {
+                        Text(L("已还 %lld 期（%@）", rs.count, Fmt.cny(rs.reduce(0) { $0 + $1.amount })))
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Text("用款明细（\(c.draws.count) 笔）")
+        } footer: {
+            if c.draws.contains(where: { $0.periodsLeft == nil }) {
+                Text("有笔用款没认出「还款计划」，剩余利息会按利率估，数字可能差几块钱。把那一笔的「还款计划」页也截图导进来就准了。")
+            }
+        }
+    }
+
+    /// 中银E贷的结果转成通用的「借款明细 / 还款记录」行
+    static func cbeRows(_ c: LoanCbeResult) -> ([DrawRow], [RepRow]) {
+        var draws: [DrawRow] = []
+        for (i, d) in c.draws.enumerated() {
+            var p = ParsedDraw(date: d.drawDate, amount: d.amount)
+            p.status = 0
+            p.method = RepayMethod(rawValue: d.method)?.title ?? ""
+            p.periodsLeft = d.periodsLeft
+            p.termMonths = d.termMonths
+            p.paidPeriods = d.paidPeriods
+            p.annualRate = d.rate > 0 ? d.rate : nil
+            p.principalLeft = d.principalLeft
+            p.interestLeft = d.interestLeft
+            // 「还欠」= 未还本金 + 剩余利息（银行「提前还清要还」就是这个数）
+            if let i = d.interestLeft, i >= 0 { p.owed = (d.principalLeft + i).rounded(to: 2) }
+            draws.append(DrawRow(id: "cbe:draw:\(LoanScreenParser.key(d.drawDate, d.amount))", p: p, date: d.drawDate))
+        }
+        var seen: [String: Int] = [:]
+        let reps = c.repays.map { x -> RepRow in
+            let k = LoanScreenParser.key(x.date, x.amount)
+            let n = seen[k, default: 0]; seen[k] = n + 1
+            return RepRow(id: "cbe:rep:\(k)#\(n)", amount: x.amount, date: x.date,
+                          principal: x.principal, interest: x.interest, guessed: false)
+        }
+        return (draws, reps)
+    }
 
     /// 房贷这类：概要 + 已还记录 + 自己算出来的剩余计划
     @ViewBuilder private func bankSection(_ b: LoanBankResult) -> some View {
@@ -376,6 +470,11 @@ struct LoanImportView: View {
                 return LoanBankParser.parse(lines: lines)
             }.value
             if !b.isEmpty { bankResults.append(b); found += 1 }
+            let c: LoanCbeResult? = await Task.detached(priority: .userInitiated) {
+                guard let lines = try? OCRService.recognizeLines(imageData: d, languages: OCRService.chinese) else { return nil }
+                return LoanCbeParser.parse(lines: lines)
+            }.value
+            if let c, !c.isEmpty { cbePages.append(c); found += 1 }
             progress.done += 1
         }
         working = false
@@ -390,7 +489,13 @@ struct LoanImportView: View {
     private func rebuild() {
         merged = LoanScreenParser.merge(results)
         bank = LoanBankParser.merge(bankResults)
-        let (nd, nr, nu) = Self.rows(from: merged)
+        cbe = LoanCbeParser.merge(cbePages)
+        var (nd, nr, nu) = Self.rows(from: merged)
+        if let cbe {
+            let (cd, cr) = Self.cbeRows(cbe)
+            nd += cd
+            nr += cr
+        }
         let oldD = Dictionary(draws.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let oldR = Dictionary(repays.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let oldU = Dictionary(dues.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -509,7 +614,30 @@ struct LoanImportView: View {
             Self.commitBank(context: context, loan: loan, newName: newName, bank: bank,
                             includePaid: importPaid, plan: bank.hasSummary ? planRows(bank) : [])
         }
+        if let cbe, !cbe.isEmpty { Self.commitCbe(context: context, loan: loan, newName: newName, cbe: cbe) }
         dismiss()
+    }
+
+    /// 中银 E 贷：补上「每月几号还」「每月一共要还多少」，再和普通借款明细一起存好
+    static func commitCbe(context: ModelContext, loan: Loan?, newName: String, cbe: LoanCbeResult) {
+        let (d, r) = cbeRows(cbe)
+        Self.commit(context: context, loan: loan, newName: newName, merged: LoanScreenResult(),
+                    draws: d, repays: r, dues: [])
+        // 找刚存好的那个平台，补上还款日和每月合计
+        var found: Loan? = loan
+        if found == nil {
+            let all = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+            found = all.first { $0.name == newName.trimmingCharacters(in: .whitespaces) }
+        }
+        guard let target = found else { return }
+        if let day = cbe.draws.compactMap({ $0.dueDate }).first.map({ Calendar.current.component(.day, from: $0) }) {
+            target.dueDay = day
+        }
+        let monthly = cbe.draws.compactMap { $0.periodAmount }.reduce(0, +)
+        if monthly > 0 { target.monthlyCNY = monthly.rounded(to: 2) }
+        // 「未还本金」已经是今天的最新数字，别再拿以前的还款去扣一遍
+        target.balanceDate = Date()
+        try? context.save()
     }
 
     /// 房贷这类：概要 + 已还记录 + 自己算出来的剩余计划
@@ -659,6 +787,7 @@ struct LoanImportView: View {
             if let n = r.p.paidPeriods, n > 0 { d.paidPeriods = n }
             if let v = r.p.annualRate, v > 0 { d.annualRate = v }
             if let v = r.p.principalLeft, v >= 0 { d.principalLeftCNY = v }
+            if let v = r.p.interestLeft, v >= 0 { d.interestLeftCNY = v }
         }
 
         // 还款记录：导入过的跳过
@@ -669,6 +798,8 @@ struct LoanImportView: View {
             guard !repUIDs.contains(uid) else { continue }
             let x = Repayment(date: r.date, amountCNY: r.amount, loan: target)
             x.uid = uid
+            if r.principal >= 0 { x.principalPart = r.principal }
+            if r.interest >= 0 { x.interestPart = r.interest }
             context.insert(x)
             newReps.append(x)
         }

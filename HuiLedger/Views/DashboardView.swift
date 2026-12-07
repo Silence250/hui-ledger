@@ -111,7 +111,7 @@ struct DashboardView: View {
                     NavigationLink {
                         AppList { MonthCard(s: cur) }.navigationTitle(Fmt.month(thisMonth))
                     } label: {
-                        HStack {
+                        HStack(alignment: .top) {
                             StatCell(title: "兑换得到", value: Fmt.cny(cur.exchangeCNY), sub: cur.exchangeCNY > 0 ? L("平均 %@", Fmt.rate(cur.avgRate)) : nil)
                             StatCell(title: "还款", value: Fmt.cny(cur.repaidCNY))
                             StatCell(title: "支出", value: Fmt.yen(cur.expenseJPY))
@@ -256,20 +256,20 @@ struct YearCard: View {
     let y: YearSummary
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "兑换付出日元", value: Fmt.yen(y.exchangeJPY), sub: L("%lld 笔", y.exchangeCount))
                 StatCell(title: "兑换得到人民币", value: Fmt.cny(y.exchangeCNY))
             }
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "全年平均汇率（1 元 =）", value: Fmt.rate(y.avgRate))
                 StatCell(title: "手续费", value: Fmt.yen(y.feeJPY))
             }
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "还款合计", value: Fmt.cny(y.repaidCNY), sub: L("%lld 笔", y.repayCount))
                 StatCell(title: "换汇 − 还款", value: Fmt.cny(y.exchangeCNY - y.repaidCNY))
             }
             if y.expenseJPY > 0 || y.expenseCNY > 0 {
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: "日常支出", value: Fmt.yen(y.expenseJPY), sub: y.expenseCNY > 0 ? L("另 %@", Fmt.cny(y.expenseCNY)) : nil)
                     StatCell(title: "收入", value: Fmt.yen(y.incomeJPY))
                 }
@@ -403,24 +403,24 @@ struct MonthCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("兑换 \(s.exchangeCount) 笔", systemImage: "arrow.left.arrow.right").font(.subheadline.bold())
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "付出日元", value: Fmt.yen(s.exchangeJPY))
                 StatCell(title: "得到人民币", value: Fmt.cny(s.exchangeCNY))
             }
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "平均汇率（1 元 =）", value: Fmt.rate(s.avgRate))
                 StatCell(title: "手续费", value: Fmt.yen(s.exchangeFeeJPY))
             }
             Divider()
             Label("还款 \(s.repayCount) 笔", systemImage: "creditcard").font(.subheadline.bold())
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "还款人民币", value: Fmt.cny(s.repaidCNY))
                 StatCell(title: "换汇 − 还款", value: Fmt.cny(s.cnyLeft))
             }
             if s.expenseJPY > 0 || s.expenseCNY > 0 || s.incomeJPY > 0 {
                 Divider()
                 Label("记账", systemImage: "list.bullet").font(.subheadline.bold())
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: "支出", value: Fmt.yen(s.expenseJPY), sub: s.expenseCNY > 0 ? L("另 %@", Fmt.cny(s.expenseCNY)) : nil)
                     StatCell(title: "收入", value: Fmt.yen(s.incomeJPY), sub: s.incomeCNY > 0 ? L("另 %@", Fmt.cny(s.incomeCNY)) : nil)
                 }

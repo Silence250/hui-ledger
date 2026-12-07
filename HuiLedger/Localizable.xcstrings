@@ -353,6 +353,28 @@
         }
       }
     },
+    "%lld 个月": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个月"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld か月"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld months"
+          }
+        }
+      }
+    },
     "%lld 个月有支出": {
       "localizations": {
         "zh-Hans": {
@@ -779,6 +801,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld unpaid"
+          }
+        }
+      }
+    },
+    "%lld 笔，共 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 笔，共 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件・合計 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld entries, %@ total"
           }
         }
       }
@@ -1703,6 +1747,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Home mortgage"
+          }
+        }
+      }
+    },
+    "中银 E 贷": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中银 E 贷"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中銀E貸"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BOC E-Loan"
           }
         }
       }
@@ -2847,6 +2913,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Borrowed %@"
+          }
+        }
+      }
+    },
+    "借入": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借入"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrowed"
           }
         }
       }
@@ -4685,6 +4773,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ left"
+          }
+        }
+      }
+    },
+    "剩余利息 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余利息 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り利息 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interest left %@"
+          }
+        }
+      }
+    },
+    "剩余利息（按计划）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余利息（按计划）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り利息（予定どおり）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interest left (per schedule)"
           }
         }
       }
@@ -6691,6 +6823,28 @@
         }
       }
     },
+    "已还 %lld 期（%@）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已还 %lld 期（%@）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 回返済済み（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld paid (%@)"
+          }
+        }
+      }
+    },
     "已还 %lld%%": {
       "localizations": {
         "zh-Hans": {
@@ -7523,6 +7677,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "To confirm"
+          }
+        }
+      }
+    },
+    "待还款": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待还款"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返済待ち"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outstanding"
           }
         }
       }
@@ -8935,24 +9111,24 @@
         }
       }
     },
-    "支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。": {
+    "支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认；中银 E 贷的「用款记录 / 用款明细 / 还款记录 / 还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。"
+            "value": "支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认；中银 E 贷的「用款记录 / 用款明细 / 还款记录 / 还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応：借入履歴、返済履歴、早期完済／繰上返済（各件の残り）、返済予定、そして住宅ローンのようなローンの概要ページ＋残り／過去の返済記録。長いリストは数画面に分けて撮れば、重複部分は自動でまとめます。同じスクショを後で取り込み直しても重複しません。認識は端末内で行い、スクショは送信しません。"
+            "value": "対応：借入履歴、返済履歴、早期完済／繰上返済、返済予定、住宅ローンなどの概要ページ＋残り／過去の返済記録、借呗の「借入記録／返済記録」一覧・「借入詳細」・「返済計画」、中銀E貸の「用款記録／用款明細／返済記録／返済計画」も認識します。長いリストは数画面に分けて撮れば、重複部分は自動でまとめます。同じスクショを後で取り込み直しても重複しません。認識は端末内で行い、スクショは送信しません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supports: borrowing history, repayments, early payoff screens (how much is left per loan), repayment plans, and loan summary screens plus remaining/past instalments for mortgages. Long lists can be captured over several screenshots — overlaps are merged and re-importing the same screenshot never duplicates anything. Recognition runs on-device; screenshots are never uploaded."
+            "value": "Supports borrowing history, repayments, early payoff screens, repayment plans, mortgage-style summary screens plus remaining/past instalments, 借呗's borrowing/repayment lists, loan details and schedules, and Bank of China E-Loan's draw list, draw details, repayment history and schedule. Long lists can be captured over several screenshots — overlaps are merged and re-importing the same screenshot never duplicates anything. Recognition runs on-device; screenshots are never uploaded."
           }
         }
       }
@@ -9793,6 +9969,28 @@
         }
       }
     },
+    "有笔用款没认出「还款计划」，剩余利息会按利率估，数字可能差几块钱。把那一笔的「还款计划」页也截图导进来就准了。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有笔用款没认出「还款计划」，剩余利息会按利率估，数字可能差几块钱。把那一笔的「还款计划」页也截图导进来就准了。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「返済計画」を認識できなかった用款があります。残り利息は金利から概算するため数円ずれることがあります。その件の「返済計画」も取り込むと正確になります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One draw has no schedule recognised, so its remaining interest is estimated from the rate and may be off by a few yuan. Import that draw's schedule screen to make it exact."
+          }
+        }
+      }
+    },
     "有还款计划的按计划金额，其他按「每月大约还」估算。已经还清的借款也列出来，后面标着「已还清」。": {
       "localizations": {
         "zh-Hans": {
@@ -9921,6 +10119,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unconfirmed"
+          }
+        }
+      }
+    },
+    "未还本金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未还本金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未返済元本"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Principal left"
           }
         }
       }
@@ -10801,6 +11021,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dividend/share (JPY)"
+          }
+        }
+      }
+    },
+    "每笔「用款」就是一笔借款：用款日、贷款金额、未还本金、年利率、期限和还款方式都取自「用款明细」页。剩余的利息按「还款计划」一期期加起来，和银行页面一分不差。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每笔「用款」就是一笔借款：用款日、贷款金额、未还本金、年利率、期限和还款方式都取自「用款明细」页。剩余的利息按「还款计划」一期期加起来，和银行页面一分不差。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 回の「用款」が 1 件の借入です：借入日・金額・未返済元本・年利・期間・返済方法はすべて「用款明細」から取ります。残り利息は「返済計画」を 1 回ずつ合計するので、銀行の画面と一致します。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each draw is one borrowing: draw date, amount, principal left, rate, term and method all come from the draw detail screen. Interest still to pay is summed from the schedule, matching the bank's figures."
           }
         }
       }
@@ -11747,6 +11989,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cash"
+          }
+        }
+      }
+    },
+    "用款明细": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用款明细"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用款明細"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw details"
+          }
+        }
+      }
+    },
+    "用款明细（%lld 笔）": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用款明细（%lld 笔）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用款明細（%lld 件）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw details (%lld)"
+          }
+        }
+      }
+    },
+    "用款记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用款记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用款記録"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draw list"
           }
         }
       }
@@ -13849,6 +14157,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ owed"
+          }
+        }
+      }
+    },
+    "还欠本金 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还欠本金 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未払い元本 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owed principal %@"
           }
         }
       }

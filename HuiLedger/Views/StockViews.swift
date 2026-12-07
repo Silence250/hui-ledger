@@ -410,7 +410,7 @@ struct StockHomeView: View {
 
             // 入金 / 出金从涨跌里拆出来，避免「追加的钱」被当成赚了
             if metric == .value, hasEnoughData {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     StatCell(title: "其中涨跌", value: Fmt.signedYen(marketGain), sub: L("股价变动"))
                     StatCell(title: "入金", value: deposits > 0 ? "+" + Fmt.jpy(deposits) : "—",
                              sub: L("%lld 笔", flows.filter { $0.amountJPY > 0 }.count))
@@ -728,7 +728,7 @@ struct StockDetailView: View {
                     }
                     .font(.caption).monospacedDigit()
                 }
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     StatCell(title: "持有", value: Fmt.shares(stock.shares, market: stock.market), sub: stock.code.isEmpty ? nil : stock.code)
                     StatCell(title: "平均成本", value: costText)
                     StatCell(title: "现价", value: priceText)
@@ -933,7 +933,7 @@ struct DividendListView: View {
     var body: some View {
         AppList {
             Section {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     StatCell(title: "\(Fmt.year(year)) 合计", value: Fmt.jpy(total), sub: L("税后 %@", Fmt.jpy(afterTax)))
                     StatCell(title: "已入金", value: Fmt.jpy(received))
                     StatCell(title: "预计", value: Fmt.jpy(pending))

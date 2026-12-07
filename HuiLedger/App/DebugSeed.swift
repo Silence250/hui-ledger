@@ -1,6 +1,10 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// 仅调试版：启动参数 -seedDir <目录> 会识别该目录下的 Revolut 截图，方便在模拟器里验证完整流程。
 enum DebugSeed {
@@ -256,6 +260,171 @@ enum DebugSeed {
             map[key]!.append(r)
         }
         return order.map { k in (map[k]!, map[k]!.reduce(0) { $0 + $1.amountCNY }) }
+    }
+
+    /// 仅调试版：-shotCards <输出目录> 把几张统计卡片直接渲染成 PNG（不用截图权限，检查横向对齐用）
+    @MainActor static func runCardShot(context: ModelContext) {
+        let ud = UserDefaults.standard
+        guard let out = ud.string(forKey: "shotCards") else { return }
+        func write<V: View>(_ name: String, _ v: V) {
+            let r = ImageRenderer(content: v.padding(16).frame(width: 720).background(Color(white: 0.99)))
+            r.scale = 2
+            #if os(macOS)
+            guard let img = r.nsImage, let tiff = img.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else {
+                print("CARDSHOT fail \(name)"); return
+            }
+            #else
+            guard let img = r.uiImage, let png = img.pngData() else { print("CARDSHOT fail \(name)"); return }
+            #endif
+            try? png.write(to: URL(fileURLWithPath: out + "/" + name + ".png"))
+            print("CARDSHOT \(name)")
+        }
+        let ex = (try? context.fetch(FetchDescriptor<Exchange>())) ?? []
+        let rp = (try? context.fetch(FetchDescriptor<Repayment>())) ?? []
+        let en = (try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []
+        let months = Stats.monthly(exchanges: ex, repayments: rp, entries: en)
+        let cal = Calendar.current
+        let thisYear = cal.component(.year, from: Date())
+        let cur = Stats.monthStart(Date())
+        let curM = months.first { $0.month == cur } ?? MonthSummary(month: cur)
+        let yItems = months.filter { cal.component(.year, from: $0.month) == thisYear }
+        let ys = YearSummary(year: thisYear, months: yItems)
+        write("year", YearCard(y: ys))
+        write("month", MonthCard(s: curM))
+        // 概览顶部股票 + 本月那种三格并排
+        if let s = (try? context.fetch(FetchDescriptor<Stock>()))?.filter({ !$0.isClosed && $0.shares > 0 }), !s.isEmpty {
+            let jp = s.filter { $0.currency != "USD" }
+            let value = jp.reduce(0) { $0 + $1.marketValueNative }
+            let profit = jp.reduce(0) { $0 + $1.profitNative }
+            let cost = jp.reduce(0) { $0 + $1.costNative }
+            let today = jp.reduce(0) { $0 + $1.dayChangeNative }
+            let latest = s.map(\.snapshotDate).max() ?? Date()
+            write("stock", VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    StatCell(title: "持仓总额", value: Fmt.jpy(value), sub: L("%lld 只 · %@", s.count, Fmt.monthDay(latest)))
+                    StatCell(title: "累计盈亏", value: Fmt.signedYen(profit), sub: Fmt.pct(cost > 0 ? profit / cost : 0))
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    StatCell(title: "今日", value: Fmt.signedYen(today), sub: nil)
+                    StatCell(title: "今年配当", value: Fmt.jpy(0), sub: L("税后"))
+                }
+            })
+        }
+        write("three", HStack(alignment: .top) {
+            StatCell(title: "兑换得到", value: Fmt.cny(curM.exchangeCNY), sub: curM.exchangeCNY > 0 ? L("平均 %@", Fmt.rate(curM.avgRate)) : nil)
+            StatCell(title: "还款", value: Fmt.cny(curM.repaidCNY))
+            StatCell(title: "支出", value: Fmt.yen(curM.expenseJPY))
+        })
+        exit(0)
+    }
+
+    /// 仅调试版：-testCbe <截图目录> 用中银E贷的解析器跑一遍真实截图，打印每笔数字
+    @MainActor static func runCbeTest(context: ModelContext) {
+        let ud = UserDefaults.standard
+        guard let dir = ud.string(forKey: "testCbe") else { return }
+        // -cbeLog <文件>：把日志同时写进文件（Mac 上直接运行抓不到 stdout）
+        let logFile = ud.string(forKey: "cbeLog")
+        func say(_ s: String) {
+            print(s)
+            guard let logFile else { return }
+            let line = s + "\n"
+            if let h = FileHandle(forWritingAtPath: logFile) {
+                h.seekToEndOfFile(); h.write(Data(line.utf8)); h.closeFile()
+            } else {
+                try? line.write(toFile: logFile, atomically: true, encoding: .utf8)
+            }
+        }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()
+        var results: [LoanCbeResult] = []
+        var skipped: [String] = []
+        for f in files where f.hasSuffix(".png") || f.hasSuffix(".jpg") {
+            guard let data = FileManager.default.contents(atPath: dir + "/" + f),
+                  let lines = try? OCRService.recognizeLines(imageData: data, languages: OCRService.chinese) else {
+                skipped.append(f); continue
+            }
+            if ud.bool(forKey: "testCbeLines"), lines.contains(where: { $0.contains("还款记录") }),
+               lines.contains(where: { $0.contains("2026/10") }) {
+                say("CBE replines \(f):")
+                for l in lines.prefix(20) { say("   |" + l) }
+            }
+            if ud.bool(forKey: "testCbeLines"), lines.contains(where: { $0.contains("还款计划") }),
+               lines.contains(where: { $0.contains("共11期") }) {
+                say("CBE lines \(f):")
+                for l in lines { say("   |" + l) }
+            }
+            if let r = LoanCbeParser.parse(lines: lines) {
+                results.append(r)
+                if ud.bool(forKey: "testCbeLines"), !r.repayPages.isEmpty {
+                    say("CBE repfile \(f): \(r.repayPages.first?.count ?? 0) 条 " + (r.repayPages.first ?? []).map { Fmt.monthDay($0.date) }.joined(separator: ","))
+                }
+            } else {
+                skipped.append(f)
+                if ud.bool(forKey: "testCbeVerbose") {
+                    say("CBE skip \(f): " + lines.prefix(6).joined(separator: " / "))
+                }
+            }
+        }
+        let m = LoanCbeParser.merge(results)
+        say("CBE files=\(files.count) parsed=\(results.count) skipped=\(skipped.count) declared=\(m.declaredCount.map(String.init) ?? "-") pages=\(Dictionary(grouping: m.pages, by: { $0 }).mapValues(\.count))")
+        for d in m.draws {
+            say(String(format: "CBE draw %@ 金额=%.2f 未还本金=%.2f 率=%.2f%% 期=%d 方式=%@ 本期日=%@ 本期息=%@ 本期应还=%@ 到期=%@ 剩期=%@ 剩息=%@ 已还期=%@",
+                         Fmt.fullDay(d.drawDate), d.amount, d.principalLeft, d.rate, d.termMonths,
+                         RepayMethod(rawValue: d.method)?.title ?? "?",
+                         d.dueDate.map { Fmt.fullDay($0) } ?? "-",
+                         d.periodInterest.map { String(format: "%.2f", $0) } ?? "-",
+                         d.periodAmount.map { String(format: "%.2f", $0) } ?? "-",
+                         d.maturityDate.map { Fmt.fullDay($0) } ?? "-",
+                         d.periodsLeft.map(String.init) ?? "-",
+                         d.interestLeft.map { String(format: "%.2f", $0) } ?? "-",
+                         d.paidPeriods.map(String.init) ?? "-"))
+        }
+        for d in m.draws {
+            if let i = m.draws.firstIndex(where: { $0.drawDate == d.drawDate && $0.amount == d.amount }),
+               let rs = m.repaysByDraw[i] {
+                let sum = rs.reduce(0) { $0 + $1.amount }
+                say(String(format: "CBE 笔 %@ 已还 %d 条 合计=%.2f 本金=%.2f 利息=%.2f 期=%@",
+                             Fmt.fullDay(d.drawDate), rs.count, sum,
+                             rs.reduce(0) { $0 + max(0, $1.principal) },
+                             rs.reduce(0) { $0 + max(0, $1.interest) },
+                             rs.map { "\($0.index)" }.joined(separator: ",")))
+            }
+        }
+        let interest = m.repays.reduce(0) { $0 + max(0, $1.interest) }
+        let principal = m.repays.reduce(0) { $0 + max(0, $1.principal) }
+        say(String(format: "CBE repays=%d 已还合计=%.2f 本金=%.2f 利息=%.2f", m.repays.count,
+                     m.repays.reduce(0) { $0 + $1.amount }, principal, interest))
+        for p in m.plans {
+            say("CBE plan 方式=\(RepayMethod(rawValue: p.method)?.title ?? "?") 共\(p.items.count)期 期号=\(p.items.map(\.index)) 首期=\(Fmt.fullDay(p.items.first!.date)) 首息=\(String(format: "%.2f", p.items.first!.interest)) 息合计=\(String(format: "%.2f", p.items.reduce(0) { $0 + $1.interest })) 末期金额=\(String(format: "%.2f", p.items.last!.amount)) 末期日=\(Fmt.fullDay(p.items.last!.date))")
+        }
+        let leftPrincipal = m.draws.reduce(0) { $0 + $1.principalLeft }
+        let leftInterest = m.draws.reduce(0) { $0 + ($1.interestLeft ?? 0) }
+        say(String(format: "CBE 合计 借入=%.2f 未还本金=%.2f 剩余利息=%.2f 还剩=%.2f 累计已付利息=%.2f",
+                     m.draws.reduce(0) { $0 + $1.amount }, leftPrincipal, leftInterest,
+                     leftPrincipal + leftInterest, interest))
+
+        // 直接存进库里，验证一遍全通路的统计
+        if ud.bool(forKey: "testCbeSave") {
+            LoanImportView.commitCbe(context: context, loan: nil, newName: "中银E贷", cbe: m)
+            let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+            for l in loans where l.name == "中银E贷" {
+                say(String(format: "CBE saved 借入=%.2f 已还=%.2f 还剩=%.2f 已付利息=%@ 估算利息=%@ 本月应还=%.2f 还款日=%d",
+                             l.borrowedCNY, l.paidCNY, l.remainingCNY,
+                             l.cumulativeInterest.map { String(format: "%.2f", $0) } ?? "-",
+                             l.interestEstimate.map { String(format: "%.2f", $0) } ?? "-",
+                             l.monthlyCNY, l.dueDay))
+                say("CBE saved 明细=\((l.draws ?? []).count) 还款=\((l.repayments ?? []).count) 方式=\(l.repayMethod.title)")
+                for d in (l.draws ?? []).sorted(by: { $0.date < $1.date }) {
+                    say(String(format: "CBE saved 笔 %@ 金额=%.2f 本金剩=%.2f 剩余利息=%@ 还欠=%@",
+                                 Fmt.fullDay(d.date), d.amountCNY, d.principalLeftCNY,
+                                 d.interestLeft.map { String(format: "%.2f", $0) } ?? "-",
+                                 String(format: "%.2f", d.owedCNY)))
+                }
+            }
+            // 存完留在界面上看（配合 -openLoans 截图检查）
+            if ud.bool(forKey: "testCbeStay") { return }
+        }
+        exit(0)
     }
 
     /// 仅调试版：-testLoanLink YES 验证「改一笔 → 全 App 跟着变」

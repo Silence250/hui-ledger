@@ -47,7 +47,7 @@ struct TradeImportView: View {
 
                 if !allDividends.isEmpty {
                     Section {
-                        HStack(spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
                             StatCell(title: "笔数", value: String(allDividends.count))
                             StatCell(title: "税前", value: Fmt.jpy(allDividends.reduce(0) { $0 + $1.amountJPY }))
                             StatCell(title: "到手", value: Fmt.jpy(allDividends.reduce(0) { $0 + $1.netJPY }))
@@ -77,7 +77,7 @@ struct TradeImportView: View {
 
                 if !allRealized.isEmpty {
                     Section {
-                        HStack(spacing: 10) {
+                        HStack(alignment: .top, spacing: 10) {
                             StatCell(title: "笔数", value: String(allRealized.count))
                             StatCell(title: "卖出额", value: Fmt.jpy(allRealized.filter(\.isSell).reduce(0) { $0 + $1.amountJPY }))
                             StatCell(title: "已实现损益", value: Fmt.signedYen(allRealized.reduce(0) { $0 + $1.profitJPY }))
@@ -361,7 +361,7 @@ struct RealizedListView: View {
     var body: some View {
         AppList {
             Section {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     StatCell(title: "已实现损益", value: Fmt.signedYen(profit), sub: Fmt.pct(soldAmount > 0 ? profit / soldAmount : 0))
                     StatCell(title: "卖出额", value: Fmt.jpy(soldAmount), sub: L("%lld 笔", sells.count))
                     StatCell(title: "赚 / 亏", value: L("%lld / %lld", winCount, sells.count - winCount),

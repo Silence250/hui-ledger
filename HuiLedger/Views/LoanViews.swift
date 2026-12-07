@@ -51,7 +51,7 @@ private struct LoansPage: View {
                                        description: Text("点右上角 + 添加，或者用截图按钮导入微粒贷等借款 App 的记录。每笔借款可以设每月还款日，到期前会提醒你"))
             } else {
                 Section {
-                    HStack {
+                    HStack(alignment: .top) {
                         StatCell(title: "总共还剩", value: Fmt.cny(open.reduce(0) { $0 + $1.remainingCNY }),
                                  sub: L("%lld 笔未还清", open.count))
                         if let next = UpcomingMonthsSection.plan(open, months: 1).first {
@@ -60,7 +60,7 @@ private struct LoansPage: View {
                             StatCell(title: "下一期要还合计", value: "-")
                         }
                     }
-                    HStack {
+                    HStack(alignment: .top) {
                         StatCell(title: "已还", value: Fmt.cny(loans.reduce(0) { $0 + $1.paidCNY }))
                         let interest = loans.compactMap(\.interestEstimate).reduce(0, +)
                         if loans.contains(where: { $0.interestEstimate != nil }) {
@@ -128,7 +128,7 @@ private struct RepaymentsByMonthPage: View {
                 .sorted { $0.key > $1.key }
             ForEach(byYear, id: \.key) { year, yearItems in
                 Section {
-                    HStack {
+                    HStack(alignment: .top) {
                         StatCell(title: "\(Fmt.year(year)) 还款合计", value: Fmt.cny(yearItems.reduce(0) { $0 + $1.amountCNY }))
                         StatCell(title: "笔数", value: "\(yearItems.count)")
                     }
@@ -394,19 +394,19 @@ extension LoanDetailView {
     @ViewBuilder var drawsSummarySection: some View {
         let active = (loan.draws ?? []).filter { !$0.isPaidOff }
         Section {
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "本月应还", value: Fmt.cny(thisMonthDue()),
                          sub: loan.dueDay > 0 ? L("每月 %lld 号", loan.dueDay) : nil)
                 StatCell(title: "本期应付利息", value: loan.currentPeriodInterest.map { Fmt.cny($0) } ?? "-",
                          sub: L("这一期要付的，不含已付的"))
             }
             // 「剩余本金」按「借款明细」每笔的还欠加起来（未还本金 + 剩余需支付利息估算），改一笔这里就变
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "剩余本金", value: Fmt.cny(loan.remainingCNY),
                          sub: L("%lld 笔在还 · 含剩余利息（估）", active.count))
                 StatCell(title: "其中未还本金", value: loan.principalLeftNow.map { Fmt.cny($0) } ?? "-")
             }
-            HStack {
+            HStack(alignment: .top) {
                 StatCell(title: "估算利息", value: loan.interestEstimate.map { Fmt.cny($0) } ?? "-",
                          sub: L("已付 %@ ＋ 未付 %@", Fmt.cny(loan.cumulativeInterest ?? 0), Fmt.cny(loan.interestLeftEstimate ?? 0)))
                 StatCell(title: "累计已付利息", value: loan.cumulativeInterest.map { Fmt.cny($0) } ?? "-")

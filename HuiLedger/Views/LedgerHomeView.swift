@@ -153,12 +153,12 @@ private struct LedgerMonthPage: View {
 
         AppList {
             Section {
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: "支出", value: t.expenseText(), sub: t.otherExpenseNote())
                     StatCell(title: "收入", value: Fmt.money(t.mainIncome, t.main))
                     StatCell(title: "笔数", value: "\(t.count)")
                 }
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: "日均支出", value: Fmt.money(t.mainExpense / Double(max(1, daysElapsed)), t.main))
                     if let m = maxDay, m.1 > 0 {
                         StatCell(title: "花得最多的一天", value: (cal.date(bySetting: .day, value: m.0, of: month) ?? month).formatted(Date.FormatStyle(locale: L10n.locale).month().day()), sub: Fmt.money(m.1, t.main))
@@ -273,7 +273,7 @@ struct LedgerTrendView: View {
             }
 
             Section {
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: avgTitle,
                              value: Fmt.money(nonZero.isEmpty ? 0 : nonZero.reduce(0) { $0 + $1.total } / Double(nonZero.count), currency),
                              sub: mode == 0 ? L("%lld 个月有支出", nonZero.count) : L("%lld 年有支出", nonZero.count))
@@ -739,7 +739,7 @@ struct LedgerYearScreen: View {
 
         AppList {
             Section {
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: "全年支出", value: Fmt.money(total, currency), sub: L("%lld 笔", items.count))
                     StatCell(title: "月平均", value: Fmt.money(used.isEmpty ? 0 : total / Double(used.count), currency),
                              sub: L("%lld 个月有支出", used.count))
@@ -795,7 +795,7 @@ private struct LedgerSearchList: View {
         let t = LedgerTotals(entries)
         AppPlainList {
             Section {
-                HStack {
+                HStack(alignment: .top) {
                     StatCell(title: "找到", value: L("%lld 笔", t.count))
                     StatCell(title: "支出合计", value: t.expenseText(), sub: t.otherExpenseNote())
                 }

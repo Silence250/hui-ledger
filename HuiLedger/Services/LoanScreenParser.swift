@@ -19,6 +19,8 @@ struct ParsedDraw {
     var paidPeriods: Int?     // 已还期数
     var annualRate: Double?   // 年利率 %（借款详情页能反推出来）
     var principalLeft: Double? // 这笔还剩多少本金（详情页反推的）
+    var interestLeft: Double?  // 这笔剩余还要付多少利息（还款计划里给的，比按利率估算准）
+    var principalPaid: Double? // 这笔已经还了多少本金（能反推就用，否则不填）
     var yearGuessed = false
     var unknownYear = false   // 这一屏顶部没拍到年份标题，先空着，合并时再推断
     var group = -1            // 年份推不出来时：属于第几张截图（预览里让用户选年份）
@@ -28,6 +30,8 @@ struct ParsedDraw {
 struct ParsedRepay {
     var date: Date
     var amount: Double
+    var principal: Double = -1   // 其中本金，-1 = 不知道
+    var interest: Double = -1    // 其中利息
     var yearGuessed = false
     var unknownYear = false
     var group = -1

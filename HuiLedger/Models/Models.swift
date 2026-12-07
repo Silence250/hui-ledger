@@ -393,7 +393,8 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
     static func from(_ text: String) -> RepayMethod? {
         if text.contains("等额本息") { return .annuity }
         if text.contains("等额本金") { return .equalPrincipal }
-        if text.contains("先息后本") || text.contains("按月付息") { return .interestOnly }
+        if text.contains("先息后本") || text.contains("按月付息") || text.contains("按月还息")
+            || (text.contains("还息") && text.contains("到期还本")) { return .interestOnly }
         return nil
     }
 }
