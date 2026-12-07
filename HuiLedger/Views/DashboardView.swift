@@ -25,7 +25,8 @@ struct DashboardView: View {
 
     /// 首页顶部的股票合计（没持仓时不显示）
     private var stockCards: [StockCard] {
-        let active = stocks.filter { !$0.isClosed && $0.shares > 0 }
+        // 同一只有多条旧记录时先合成一条，概览的总额/盈亏才不会翻倍
+        let active = StockDedupe.merged(stocks.filter { !$0.isClosed && $0.shares > 0 })
         guard !active.isEmpty else { return [] }
         // 日元、美元分开合计
         let jp = active.filter { $0.currency != "USD" }

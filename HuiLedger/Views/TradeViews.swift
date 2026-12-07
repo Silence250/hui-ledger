@@ -281,12 +281,15 @@ struct TradeImportView: View {
     // MARK: 保存
 
     private func save() {
-        let existingDivUids = Set(dividends.map(\.uid))
-        let existingRplKeys = Set(realized.map { realizedKey($0) })
+        // 和库里已有的比一比：同一笔配当 / 同一笔买卖只记一次，重复导入不会翻倍
+        var existingDivKeys = Set(dividends.map(\.dedupeKey))
+        var existingRplKeys = Set(realized.map(\.dedupeKey))
         for r in results where r.kind?.isDividend ?? false {
             for d in r.dividends where d.include {
                 let newUid = "dividend:csv:\(d.codeKey):\(StockSnapshot.dayKey(d.payDate)):\(Int(d.amountJPY.rounded()))"
-                if existingDivUids.contains(newUid) { continue }
+                let key = Dividend.dedupeKey(codeKey: d.codeKey, name: d.name, date: d.payDate, amountJPY: d.amountJPY)
+                if existingDivKeys.contains(key) { continue }
+                existingDivKeys.insert(key)
                 let x = Dividend(codeKey: d.codeKey, name: d.name, recordDate: d.payDate,
                                  perShare: d.perShare, shares: d.shares)
                 x.kind = d.kind
@@ -309,6 +312,11 @@ struct TradeImportView: View {
 
         for r in results {
             for x in r.realized where x.include {
+                let key = RealizedPL.dedupeKey(market: x.market, codeKey: x.codeKey, code: x.code,
+                                              date: x.tradeDate, quantity: x.quantity,
+                                              amountJPY: x.amountJPY, profitJPY: x.profitJPY)
+                if existingRplKeys.contains(key) { continue }
+                existingRplKeys.insert(key)
                 let m = RealizedPL(tradeDate: x.tradeDate, code: x.code, name: x.name, market: x.market,
                                    side: x.isSell ? 1 : 0, quantity: x.quantity, profitJPY: x.profitJPY)
                 m.settleDate = x.settleDate

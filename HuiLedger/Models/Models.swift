@@ -80,9 +80,38 @@ import SwiftData
         (repayments ?? []).filter { $0.date > balanceDate }
             .reduce(0) { $0 + ($1.principalPart >= 0 ? $1.principalPart : $1.amountCNY) }
     }
-    /// 还剩：有平台给的数字就用它（再减掉之后还的），否则 借款总额 − 已还
+    /// 有小笔明细的平台借款（微粒贷、借呗这类）：还剩、利息都按明细逐笔算
+    var usesDrawLedger: Bool { hasDraws && repayMethod == .none }
+    /// 还在还的明细，按借款日从前到后
+    var activeDraws: [LoanDraw] { (draws ?? []).filter { !$0.isPaidOff }.sorted { $0.date < $1.date } }
+    /// 每一笔的还剩拆成：未还本金 + 剩余需支付利息（估算）
+    /// 截图之后又还掉的钱，按借款日从前到后扣掉，保证「各笔加起来 = 还剩」
+    var drawOwedRows: [DrawOwed] {
+        var pool = paidAfterBalance
+        return activeDraws.map { d in
+            guard var p = d.principalLeft else {
+                return DrawOwed(draw: d, principal: -1, interest: -1, owed: -1)   // 这笔的还剩不知道
+            }
+            var i = max(0, d.interestLeft ?? 0)
+            if pool > 0 {
+                let cut = min(p, pool); p -= cut; pool -= cut
+                if pool > 0 { let cut2 = min(i, pool); i -= cut2; pool -= cut2 }
+            }
+            return DrawOwed(draw: d, principal: p.rounded(to: 2), interest: i.rounded(to: 2),
+                            owed: (p + i).rounded(to: 2))
+        }
+    }
+    /// 每笔的还剩都算得出来（算不出来就只能用平台给的数字）
+    var drawsOwedKnown: Bool { let rows = drawOwedRows; return !rows.isEmpty && rows.allSatisfy { $0.owed >= 0 } }
+    var drawsOwedTotal: Double { drawOwedRows.reduce(0) { $0 + max(0, $1.owed) }.rounded(to: 2) }
+    var drawsPrincipalTotal: Double { drawOwedRows.reduce(0) { $0 + max(0, $1.principal) }.rounded(to: 2) }
+    var drawsInterestTotal: Double { drawOwedRows.reduce(0) { $0 + max(0, $1.interest) }.rounded(to: 2) }
+
+    /// 还剩 = 未还本金 + 剩余需支付利息（估算）
+    /// 有明细就按明细加起来（改一笔，这里立刻跟着变）；否则用平台给的数字；再否则 借款总额 − 已还
     var remainingCNY: Double {
         if isClosed { return 0 }
+        if usesDrawLedger, drawsOwedKnown { return max(0, drawsOwedTotal) }
         if hasBalance { return max(0, balanceCNY - paidAfterBalance) }
         return max(0, principalCNY - paidCNY)
     }
@@ -92,13 +121,21 @@ import SwiftData
         if hasBalance { let t = paidCNY + remainingCNY; return t > 0 ? min(1, paidCNY / t) : 0 }
         return principalCNY > 0 ? min(1, paidCNY / principalCNY) : 0
     }
-    /// 估算利息 = 已还 + 还欠 − 借的（只有平台给了还欠数字时才算得出）
-    /// 房贷这类有本金/利息拆分的，直接就是银行给的已付利息
+    /// 估算利息 = 累计已付利息 + 剩余需支付利息（估算）
     var interestEstimate: Double? {
-        if paidInterest > 0, repayMethod != .none { return paidInterest }
-        guard hasBalance, hasDraws || principalCNY > 0, paidCNY > 0 else { return nil }
-        let v = paidCNY + remainingCNY - borrowedCNY
-        return v >= 0 ? v : nil
+        guard let future = interestLeftEstimate else { return nil }
+        let paid = cumulativeInterest ?? (paidInterest > 0 ? paidInterest.rounded(to: 2) : 0)
+        let v = (paid + future).rounded(to: 2)
+        return v > 0 ? v : nil
+    }
+    /// 剩余需支付利息（估算）：有还款计划的按计划；多笔明细的按每笔算；其余用「还剩 − 剩余本金」
+    var interestLeftEstimate: Double? {
+        if isClosed { return 0 }
+        let plan = upcomingDues().filter { $0.interestPart >= 0 }
+        if !plan.isEmpty { return plan.reduce(0) { $0 + $1.interestPart }.rounded(to: 2) }
+        if usesDrawLedger { return drawsInterestTotal }
+        if let left = principalLeftNow { return max(0, (remainingCNY - left).rounded(to: 2)) }
+        return nil
     }
     /// 已还 + 还剩 比借的还少：说明还款记录没导全
     var repaymentsLookIncomplete: Bool {
@@ -106,6 +143,47 @@ import SwiftData
     }
 
     var repayMethod: RepayMethod { RepayMethod(rawValue: method) ?? .none }
+    /// 本期该付的利息（不含以前期数已经付掉的）
+    /// 1) 有还款计划且知道本金/利息拆分 → 下一期里的利息
+    /// 2) 平台数字里「还欠」比「剩余本金」多出来的那部分 → 就是截至今天算上的利息
+    /// 3) 有年利率和剩余本金 → 剩余本金 × 月利率
+    var currentPeriodInterest: Double? {
+        if let d = upcomingDues().first(where: { $0.interestPart > 0 }) { return d.interestPart }
+        if usesDrawLedger {
+            let active = activeDraws
+            if !active.isEmpty, active.allSatisfy({ $0.periodInterest != nil }) {
+                return active.compactMap { $0.periodInterest }.reduce(0, +).rounded(to: 2)
+            }
+        }
+        if hasBalance, balancePrincipal >= 0, balanceCNY > balancePrincipal + 0.005 {
+            return (balanceCNY - balancePrincipal).rounded(to: 2)
+        }
+        if annualRate > 0, let p = principalLeftNow, p > 0 {
+            return (p * annualRate / 1200).rounded(to: 2)
+        }
+        return nil
+    }
+    /// 现在还剩多少本金：多笔明细的按每笔加起来，否则用平台给的
+    var principalLeftNow: Double? {
+        if isClosed { return 0 }
+        if usesDrawLedger, drawsOwedKnown { return drawsPrincipalTotal }
+        if balancePrincipal > 0 {
+            let after = paidAfterBalance
+            return max(0, (balancePrincipal - after).rounded(to: 2))
+        }
+        let left = activeDraws.compactMap { $0.principalLeft }.filter { $0 >= 0 }
+        if !left.isEmpty, left.count == activeDraws.count { return left.reduce(0, +).rounded(to: 2) }
+        return nil
+    }
+    /// 累计已付利息 = 已还总额 −（借入 − 现在还剩的本金）
+    /// 平台给了本金/利息拆分（房贷这类）就直接用银行给的
+    var cumulativeInterest: Double? {
+        if paidInterest > 0 { return paidInterest.rounded(to: 2) }
+        guard hasDraws, borrowedCNY > 0, paidCNY > 0, let left = principalLeftNow else { return nil }
+        let principalRepaid = borrowedCNY - left
+        let v = paidCNY - principalRepaid
+        return v >= 0 ? v.rounded(to: 2) : nil
+    }
     /// 已还的利息（只算知道本金/利息拆分的还款）
     var paidInterest: Double { (repayments ?? []).filter { $0.interestPart >= 0 }.reduce(0) { $0 + $1.interestPart } }
     var paidPrincipal: Double { (repayments ?? []).filter { $0.principalPart >= 0 }.reduce(0) { $0 + $1.principalPart } }
@@ -171,6 +249,10 @@ import SwiftData
     var method: String = ""          // 还款方式，如"先息后本"
     var periodsLeft: Int = -1        // 还剩几期，-1 = 不知道
     var annualRate: Double = -1      // 这笔的年利率 %，-1 = 不知道（先息后本用）
+    var termMonths: Int = 0          // 总期数，0 = 不知道
+    var paidPeriods: Int = 0         // 已还几期，0 = 不知道
+    var principalLeftCNY: Double = -1 // 这笔还剩多少本金，-1 = 不知道
+    var interestLeftCNY: Double = -1  // 手工填的「剩余需支付利息（估算）」，-1 = 按利率自动算
     var nextDueDate: Date = Date.distantPast   // 这笔下一期什么时候还
     var loan: Loan?
     var uid: String = ""
@@ -183,6 +265,116 @@ import SwiftData
         self.uid = UUID().uuidString
     }
     var isPaidOff: Bool { status == 1 }
+}
+
+/// 一笔借款明细的还剩：未还本金 + 剩余需支付利息（估算）
+struct DrawOwed: Identifiable {
+    let draw: LoanDraw
+    let principal: Double
+    let interest: Double
+    let owed: Double
+    var id: String { draw.uid.isEmpty ? String(describing: draw.persistentModelID) : draw.uid }
+}
+
+// MARK: - 每笔借款的「还剩」
+// 还剩 = 未还本金 + 剩余需支付利息（估算）。全 App 的借款统计都从这里算，改一笔就全跟着变。
+extension LoanDraw {
+    /// 总期数：截图里有总期数就用它，否则 已还 + 剩余
+    var termTotal: Int? {
+        if termMonths > 0 { return termMonths }
+        if paidPeriods > 0, periodsLeft > 0 { return paidPeriods + periodsLeft }
+        return nil
+    }
+    /// 还剩几期
+    var periodsRemaining: Int? {
+        if isPaidOff { return 0 }
+        if periodsLeft >= 0 { return periodsLeft }
+        if let t = termTotal, paidPeriods > 0 { return max(0, t - paidPeriods) }
+        if let t = termTotal { return t }
+        return nil
+    }
+    var isInterestOnly: Bool { method.contains("先息后本") || method.contains("按月付息") }
+    var isEqualPrincipal: Bool { method.contains("等额本金") }
+
+    /// 月利率（小数）：这笔没抓到利率时，用「借了多少 + 已还几期 + 现在还欠多少本金」反推
+    var monthlyRateEstimate: Double? {
+        if annualRate > 0 { return annualRate / 1200 }
+        if let t = termTotal, principalLeftCNY >= 0, paidPeriods > 0, !isInterestOnly,
+           let r = Self.rateFromBalance(principal: amountCNY, periods: t, paid: paidPeriods, balance: principalLeftCNY) {
+            return r / 1200
+        }
+        if let l = loan {
+            if l.repayMethod != .none, l.annualRate > 0 { return l.annualRate / 1200 }
+            // 先息后本：平台每月只还利息 → 用「每月还的 ÷ 剩余本金」反推月利率
+            if isInterestOnly, l.monthlyCNY > 0, l.balancePrincipal > 0 { return l.monthlyCNY / l.balancePrincipal }
+        }
+        return nil
+    }
+
+    /// 未还本金：截图里给了就用它，否则按还款方式算；先息后本本金等到最后一期才还
+    var principalLeft: Double? {
+        if isPaidOff { return 0 }
+        if principalLeftCNY >= 0 { return principalLeftCNY.rounded(to: 2) }
+        guard amountCNY > 0 else { return nil }
+        if isInterestOnly { return amountCNY }
+        guard let n = termTotal, n > 0, paidPeriods > 0, paidPeriods < n else { return nil }
+        if isEqualPrincipal { return (amountCNY * Double(n - paidPeriods) / Double(n)).rounded(to: 2) }
+        guard let m = monthlyRateEstimate else { return nil }
+        let per = Self.annuityPayment(principal: amountCNY, monthlyRate: m, periods: n)
+        return max(0, LoanScreenParser.annuityBalance(principal: amountCNY, monthlyRate: m, paid: paidPeriods, payment: per)).rounded(to: 2)
+    }
+
+    /// 剩余需支付利息（估算）：手工填过就用填的
+    var interestLeft: Double? {
+        if isPaidOff { return 0 }
+        if interestLeftCNY >= 0 { return interestLeftCNY.rounded(to: 2) }
+        guard let p = principalLeft, p > 0, let r = periodsRemaining, r > 0, let m = monthlyRateEstimate else { return nil }
+        if isInterestOnly { return (p * m * Double(r)).rounded(to: 2) }
+        if isEqualPrincipal, let n = termTotal, n > 0 {
+            return (m * (amountCNY / Double(n)) * Double(r) * Double(r + 1) / 2).rounded(to: 2)
+        }
+        // 等额本息：剩下的本金按同样的利率摊到剩下的期数上，多出来的就是利息
+        let per = Self.annuityPayment(principal: p, monthlyRate: m, periods: r)
+        return max(0, per * Double(r) - p).rounded(to: 2)
+    }
+
+    /// 这笔现在还欠多少 = 未还本金 + 剩余需支付利息（估算）
+    var owedTotal: Double? {
+        if isPaidOff { return 0 }
+        guard let p = principalLeft else { return nil }
+        return (p + (interestLeft ?? 0)).rounded(to: 2)
+    }
+
+    /// 这一期要付的利息（未还本金 × 月利率）
+    var periodInterest: Double? {
+        guard !isPaidOff, let p = principalLeft, p > 0, let m = monthlyRateEstimate else { return nil }
+        return (p * m).rounded(to: 2)
+    }
+
+    /// 等额本息每期还多少
+    static func annuityPayment(principal: Double, monthlyRate m: Double, periods: Int) -> Double {
+        guard principal > 0, periods > 0 else { return 0 }
+        if m < 1e-9 { return principal / Double(periods) }
+        let g = pow(1 + m, Double(periods))
+        return principal * m * g / (g - 1)
+    }
+
+    /// 已知借了多少、已还几期、现在还欠多少本金 → 反推年利率（%）
+    static func rateFromBalance(principal: Double, periods: Int, paid: Int, balance: Double) -> Double? {
+        guard principal > 0, periods > 1, paid > 0, paid < periods, balance > 0, balance < principal else { return nil }
+        func f(_ m: Double) -> Double {
+            if m < 1e-9 { return principal - principal / Double(periods) * Double(paid) - balance }
+            let per = annuityPayment(principal: principal, monthlyRate: m, periods: periods)
+            return LoanScreenParser.annuityBalance(principal: principal, monthlyRate: m, paid: paid, payment: per) - balance
+        }
+        var lo = 1e-6, hi = 0.05
+        guard f(lo) * f(hi) < 0 else { return nil }
+        for _ in 0..<80 {
+            let mid = (lo + hi) / 2
+            if f(lo) * f(mid) <= 0 { hi = mid } else { lo = mid }
+        }
+        return ((lo + hi) / 2 * 12 * 100 * 100).rounded() / 100
+    }
 }
 
 /// 还款方式
@@ -459,6 +651,16 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
         self.codeKey = code.isEmpty ? name : code
     }
 
+    /// 「同一笔买卖」怎么认：市场 + 代码 + 日期 + 数量 + 金额 + 损益，用来在重复导入时跳过
+    var dedupeKey: String {
+        RealizedPL.dedupeKey(market: market, codeKey: codeKey, code: code, date: tradeDate,
+                             quantity: quantity, amountJPY: amountJPY, profitJPY: profitJPY)
+    }
+    static func dedupeKey(market: String, codeKey: String, code: String, date: Date,
+                          quantity: Double, amountJPY: Double, profitJPY: Double) -> String {
+        "\(market)|\(codeKey.isEmpty ? code : codeKey)|\(StockSnapshot.dayKey(date))|\(quantity)|\(Int(amountJPY.rounded()))|\(Int(profitJPY.rounded()))"
+    }
+
     var isSell: Bool { side == 1 }
     /// 买入没有损益，卖出才算
     var countedProfit: Double { isSell ? profitJPY : 0 }
@@ -493,6 +695,12 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
     var source: String = ""          // "csv" / "shot"（个股截图推算）/ 空（手动）
     var needsReview: Bool = false    // 系统从截图推算的，等用户点「确认」
     var perYearJPY: Double = 0       // 年間一株あたり配当（推算时的依据，只做显示用）
+
+    /// 「同一笔配当」怎么认：代码 + 记录日 + 税前金额，重复导入时跳过
+    var dedupeKey: String { Dividend.dedupeKey(codeKey: codeKey, name: name, date: recordDate, amountJPY: amountJPY) }
+    static func dedupeKey(codeKey: String, name: String, date: Date, amountJPY: Double) -> String {
+        "\(codeKey.isEmpty ? name : codeKey)|\(StockSnapshot.dayKey(date))|\(Int(amountJPY.rounded()))"
+    }
 
     init(codeKey: String, name: String, recordDate: Date, perShare: Double, shares: Double) {
         self.codeKey = codeKey
@@ -668,5 +876,13 @@ enum Fmt {
     static func shares(_ v: Double, market: String) -> String {
         let n = v.formatted(.number.precision(.fractionLength(0...2)))
         return market == "FUND" ? L("%@ 口", n) : L("%@ 股", n)
+    }
+}
+
+extension Double {
+    /// 保留几位小数（金额一律两位）
+    func rounded(to digits: Int) -> Double {
+        let m = pow(10.0, Double(digits))
+        return (self * m).rounded() / m
     }
 }

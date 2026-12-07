@@ -51,6 +51,8 @@ struct LoanImportView: View {
         let id: String
         var amount: Double
         var date: Date
+        var principal: Double = -1       // 其中本金，-1 = 不知道
+        var interest: Double = -1        // 其中利息
         var include = true
     }
 
@@ -81,7 +83,7 @@ struct LoanImportView: View {
                     Button { pasteImages() } label: { Label("粘贴剪贴板里的截图", systemImage: "doc.on.clipboard") }
                     Button { showFileImporter = true } label: { Label("从文件选择", systemImage: "folder") }
                 } footer: {
-                    Text("支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。")
+                    Text("支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。")
                 }
 
                 if let bank, bank.hasSummary {
@@ -114,16 +116,25 @@ struct LoanImportView: View {
                     }
                 }
                 if !dues.isEmpty {
-                    Section("还款计划（\(dues.count) 期）") {
+                    Section {
                         ForEach($dues) { $r in
                             Toggle(isOn: $r.include) {
                                 HStack {
                                     Text(Fmt.fullDay(r.date))
+                                    if r.principal > 0 {
+                                        Text(L("含本金 %@", Fmt.cny(r.principal))).font(.caption).foregroundStyle(.secondary)
+                                    } else if r.interest > 0 {
+                                        Text(L("利息 %@", Fmt.cny(r.interest))).font(.caption).foregroundStyle(.secondary)
+                                    }
                                     Spacer()
                                     Text(Fmt.cny(r.amount)).monospacedDigit()
                                 }
                             }
                         }
+                    } header: {
+                        Text("还款计划（\(dues.count) 期）")
+                    } footer: {
+                        Text("先息后本的计划：前面每期只付利息，最后一期连本带利。这些是平台给的计划，保存后到期就会出现在「下个月要还」里。")
                     }
                 }
             }
@@ -175,12 +186,18 @@ struct LoanImportView: View {
         Section {
             if !b.pages.isEmpty { LabeledContent("认出的页面", value: b.pages.joined(separator: L("、"))) }
             if let v = b.loanAmount { LabeledContent("贷款金额", value: Fmt.cny(v)) }
-            if let t = b.termMonths, let n = b.paidCount {
+            if b.closed { LabeledContent("状态") { Text("已结清").foregroundStyle(.green) } }
+            if let t = b.termMonths, let n = b.paidCount ?? b.paidPeriods {
                 LabeledContent("总期数", value: L("%lld 期（已还 %lld 期）", t, n))
             } else if let t = b.termMonths {
                 LabeledContent("总期数", value: L("%lld 期", t))
             }
-            if let m = b.remainingMonths { LabeledContent("剩余期数", value: L("%lld 期", m)) }
+            if let m = b.remainingMonths, !b.closed { LabeledContent("剩余期数", value: L("%lld 期", m)) }
+            if let p = b.paidTotal { LabeledContent("已还贷款（平台给的合计）", value: Fmt.cny(p)) }
+            if let d = b.startDate { LabeledContent("借款日", value: Fmt.fullDay(d)) }
+            if let d = b.endDate { LabeledContent("到期日", value: Fmt.fullDay(d)) }
+            if let d = b.closingDate { LabeledContent("结清日", value: Fmt.fullDay(d)) }
+            if !b.loanNumber.isEmpty { LabeledContent("贷款编号", value: b.loanNumber) }
             if let r = b.rate {
                 LabeledContent("年利率", value: String(format: "%.2f%%", r) + (b.floating == true ? L("（浮动）") : ""))
             }
@@ -224,7 +241,18 @@ struct LoanImportView: View {
                            Fmt.cny(paid.reduce(0) { $0 + ($1.interest ?? 0) })))
                 }
             } footer: {
-                Text("带上本金和利息，才知道一共付了多少利息。")
+                if let t = b.paidTotal, !paid.isEmpty {
+                    let sum = paid.reduce(0) { $0 + ($1.amount ?? 0) }
+                    if abs(t - sum) > 0.05 {
+                        Text(L("平台显示已还 %@，但这 %lld 笔加起来是 %@，差了 %@，可能还有还款记录没截全。",
+                               Fmt.cny(t), paid.count, Fmt.cny(sum), Fmt.cny(t - sum)))
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("带上本金和利息，才知道一共付了多少利息。")
+                    }
+                } else {
+                    Text("带上本金和利息，才知道一共付了多少利息。")
+                }
             }
         }
 
@@ -437,7 +465,10 @@ struct LoanImportView: View {
             let n = seen[k, default: 0]; seen[k] = n + 1
             return RepRow(id: "\(k)#\(n)", amount: p.amount, date: p.date, guessed: p.yearGuessed, group: p.group)
         }
-        let u = merged.dues.map { DueRow(id: LoanScreenParser.key($0.date, 0), amount: $0.amount, date: $0.date) }
+        let u = merged.dues.map {
+            DueRow(id: LoanScreenParser.key($0.date, 0), amount: $0.amount, date: $0.date,
+                   principal: $0.principalPart, interest: $0.interestPart)
+        }
         return (d, r, u)
     }
 
@@ -508,7 +539,17 @@ struct LoanImportView: View {
             target.balanceCNY = p          // 房贷"还欠"就是剩余本金，利息另外按计划算
             target.balanceDate = cal.date(byAdding: DateComponents(day: 1, second: -1), to: cal.startOfDay(for: Date())) ?? Date()
         }
-        target.isClosed = false
+        // 已经全部还清（招行「贷款结清明细」这类）：还剩 0，列在「已还清」里
+        if bank.closed {
+            target.isClosed = true
+            target.balanceCNY = 0
+            target.balancePrincipal = 0
+            target.remainingMonths = 0
+            target.balanceDate = cal.date(byAdding: DateComponents(day: 1, second: -1), to: cal.startOfDay(for: Date())) ?? Date()
+            if target.monthlyCNY == 0, let p = bank.installments.last?.amount { target.monthlyCNY = p }
+        } else {
+            target.isClosed = false
+        }
 
         // 贷款本身记成一条借款明细（借了多少）
         if let amount = bank.loanAmount, amount > 0 {
@@ -516,10 +557,11 @@ struct LoanImportView: View {
             if let old = (target.draws ?? []).first(where: { $0.uid == uid }) {
                 old.amountCNY = amount
                 if let s = bank.startDate { old.date = s }
+                if bank.closed { old.status = 1 }
             } else {
                 let d = LoanDraw(date: bank.startDate ?? Date(), amountCNY: amount, loan: target)
                 d.uid = uid
-                d.status = 0
+                d.status = bank.closed ? 1 : 0
                 if let m = bank.method { d.method = RepayMethod(rawValue: m)?.title ?? "" }
                 context.insert(d)
             }
@@ -613,6 +655,10 @@ struct LoanImportView: View {
             if d.status == 1 { d.owedCNY = 0 } else if let o = r.p.owed { d.owedCNY = o }
             if !r.p.method.isEmpty { d.method = r.p.method }
             if let n = r.p.periodsLeft { d.periodsLeft = n }
+            if let n = r.p.termMonths, n > 0 { d.termMonths = n }
+            if let n = r.p.paidPeriods, n > 0 { d.paidPeriods = n }
+            if let v = r.p.annualRate, v > 0 { d.annualRate = v }
+            if let v = r.p.principalLeft, v >= 0 { d.principalLeftCNY = v }
         }
 
         // 还款记录：导入过的跳过
@@ -635,9 +681,16 @@ struct LoanImportView: View {
             let byUID = Dictionary((target.dues ?? []).map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
             for r in dues where r.include {
                 let uid = Self.uid("due", target, r.id)
-                if let old = byUID[uid] { old.amountCNY = r.amount; continue }
+                if let old = byUID[uid] {
+                    old.amountCNY = r.amount
+                    old.principalPart = r.principal
+                    old.interestPart = r.interest
+                    continue
+                }
                 let x = LoanDue(date: r.date, amountCNY: r.amount, loan: target)
                 x.uid = uid
+                x.principalPart = r.principal
+                x.interestPart = r.interest
                 context.insert(x)
             }
         }
@@ -654,12 +707,20 @@ struct LoanImportView: View {
         if !allDraws.isEmpty {
             target.principalCNY = allDraws.reduce(0) { $0 + $1.amountCNY }
             if let first = allDraws.map(\.date).min() { target.startDate = first }
+            // 多笔借款的平台（微粒贷、借呗）：不按"房贷那种固定还款方式"算，每笔各自分期
+            if allDraws.count > 1 {
+                target.method = RepayMethod.none.rawValue
+                target.termMonths = 0
+                target.remainingMonths = 0
+            }
             if allDraws.contains(where: { $0.status == 0 }) { target.isClosed = false }
             else if target.hasBalance == false || target.balanceCNY < 0.01 { target.isClosed = true }
         }
 
         // 每月还款日：识别到就用；否则看最近的还款是不是总在同一天
         let reps = ((target.repayments ?? []) + newReps).sorted { $0.date > $1.date }
+        let today = cal.startOfDay(for: Date())
+        let nextDue = (target.dues ?? []).filter { $0.date >= today }.min { $0.date < $1.date }
         if let d = merged.dueDay {
             target.dueDay = d
         } else if target.dueDay == 0 {
@@ -668,8 +729,11 @@ struct LoanImportView: View {
                 target.dueDay = day
             }
         }
-        if target.monthlyCNY == 0, target.dueDay > 0,
-           let last = reps.first(where: { cal.component(.day, from: $0.date) == target.dueDay }) {
+        // 每月大约还多少：有还款计划就用最近一期，比拿上一次还款金额猜准
+        if let due = nextDue {
+            target.monthlyCNY = due.amountCNY
+        } else if target.monthlyCNY == 0, target.dueDay > 0,
+                  let last = reps.first(where: { cal.component(.day, from: $0.date) == target.dueDay }) {
             target.monthlyCNY = last.amountCNY
         }
         try? context.save()

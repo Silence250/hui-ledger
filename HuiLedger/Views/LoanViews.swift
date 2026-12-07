@@ -68,7 +68,7 @@ private struct LoansPage: View {
                         }
                     }
                 }
-                UpcomingMonthsSection(loans: open)
+                UpcomingMonthsSection(loans: loans)
             }
             if !open.isEmpty {
                 Section("进行中") {
@@ -135,27 +135,30 @@ private struct RepaymentsByMonthPage: View {
                 }
                 let byMonth = Dictionary(grouping: yearItems) { Stats.monthStart($0.date) }.sorted { $0.key > $1.key }
                 ForEach(byMonth, id: \.key) { month, items in
+                    // 平台型借款（微粒贷、借呗、闪电贷）每月同一天一笔扣走，明细却可能记成好几条：
+                    // 同一天同一个借款的合成一行，点开看每一笔
+                    let groups = Self.group(items)
                     Section {
-                        ForEach(items) { r in
-                            Button { editing = r } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.loan?.name ?? L("（借款已删除）"))
-                                        Text(r.date.formatted(Date.FormatStyle(locale: L10n.locale).month().day()) + (r.note.isEmpty ? "" : " · \(r.note)"))
-                                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(groups) { g in
+                            if g.items.count > 1 {
+                                DisclosureGroup {
+                                    ForEach(g.items) { r in
+                                        Button { editing = r } label: { row(r, compact: true).contentShape(Rectangle()) }
+                                            .buttonStyle(.plain)
                                     }
-                                    Spacer()
-                                    Text(Fmt.cny(r.amountCNY)).monospacedDigit()
+                                } label: {
+                                    row(g.items[0], total: g.total, count: g.items.count)
                                 }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button { editing = r } label: { Label("编辑", systemImage: "pencil") }
-                                Button(role: .destructive) { pendingDelete = r } label: { Label("删除", systemImage: "trash") }
-                            }
-                            .swipeActions {
-                                Button(role: .destructive) { context.delete(r) } label: { Label("删除", systemImage: "trash") }
+                            } else {
+                                Button { editing = g.items[0] } label: { row(g.items[0]).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Button { editing = g.items[0] } label: { Label("编辑", systemImage: "pencil") }
+                                        Button(role: .destructive) { pendingDelete = g.items[0] } label: { Label("删除", systemImage: "trash") }
+                                    }
+                                    .swipeActions {
+                                        Button(role: .destructive) { context.delete(g.items[0]) } label: { Label("删除", systemImage: "trash") }
+                                    }
                             }
                         }
                     } header: {
@@ -175,6 +178,47 @@ private struct RepaymentsByMonthPage: View {
             if let r = pendingDelete { context.delete(r) }
         }
     }
+
+    /// 同一天、同一个借款的还款合成一组
+    struct Group: Identifiable {
+        var id: String
+        var items: [Repayment]
+        var total: Double
+    }
+
+    static func group(_ items: [Repayment]) -> [Group] {
+        let cal = Calendar.current
+        var order: [String] = []
+        var map: [String: [Repayment]] = [:]
+        for r in items.sorted(by: { $0.date < $1.date }) {
+            let c = cal.dateComponents([.year, .month, .day], from: r.date)
+            let key = String(format: "%04d-%02d-%02d|%@", c.year!, c.month!, c.day!, r.loan?.uid ?? "-")
+            if map[key] == nil { order.append(key); map[key] = [] }
+            map[key]!.append(r)
+        }
+        return order.map { k in
+            let list = map[k]!
+            return Group(id: k, items: list, total: list.reduce(0) { $0 + $1.amountCNY })
+        }
+    }
+
+    private func row(_ r: Repayment, compact: Bool = false, total: Double? = nil, count: Int = 0) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(r.loan?.name ?? L("（借款已删除）"))
+                    if count > 1 { Tag(text: LocalizedStringKey(L("%lld 笔", count)), color: .secondary) }
+                }
+                Text(r.date.formatted(Date.FormatStyle(locale: L10n.locale).month().day())
+                     + (r.note.isEmpty ? "" : " · \(r.note)"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(Fmt.cny(total ?? r.amountCNY)).monospacedDigit()
+        }
+        .opacity(compact ? 0.85 : 1)
+        .contentShape(Rectangle())
+    }
 }
 
 struct LoanRow: View {
@@ -183,19 +227,26 @@ struct LoanRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(loan.name).font(.headline)
-                if loan.paidThisMonth() { Tag(text: "本月已还", color: .green) }
+                if loan.isClosed { Tag(text: "已还清", color: .secondary) }
+                else if loan.paidThisMonth() { Tag(text: "本月已还", color: .green) }
                 Spacer()
                 Text("剩 \(Fmt.cny(loan.remainingCNY))").monospacedDigit()
             }
             ProgressView(value: loan.progress)
+            if loan.usesDrawLedger, !loan.isClosed, loan.drawsOwedKnown {
+                Text(L("未还本金 %@ ＋ 剩余利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal)))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
-                if let d = loan.upcomingDues().first {
+                if loan.isClosed {
+                    Text("已全部还清")
+                } else if let d = loan.upcomingDues().first {
                     Text(L("%@ 要还 %@", Fmt.day(d.date), Fmt.cny(d.amountCNY)))
                 } else {
                     if loan.dueDay > 0 { Text("每月 \(loan.dueDay) 号") }
                     if loan.monthlyCNY > 0 { Text("约 \(Fmt.cny(loan.monthlyCNY))/月") }
                 }
-                if loan.hasDraws {
+                if loan.hasDraws, !loan.isClosed {
                     let n = (loan.draws ?? []).filter { !$0.isPaidOff }.count
                     Text(L("%lld 笔在还", n))
                 }
@@ -220,23 +271,52 @@ struct LoanDetailView: View {
     @State private var showAllDraws = false
     @State var editingDraw: LoanDraw?
     @State var addingDraw = false
+    @State private var detailDraw: LoanDraw?
 
     var body: some View {
         AppList {
+            if loan.hasDraws && loan.repayMethod == .none {
+                // 微粒贷 / 借呗这类：多笔借款、每月固定日子把上个月借的钱汇总一起还
+                drawsSummarySection
+            }
             Section {
                 LabeledContent(loan.hasDraws ? "累计借款" : "借款总额", value: Fmt.cny(loan.borrowedCNY))
                 LabeledContent("已还", value: Fmt.cny(loan.paidCNY))
-                LabeledContent("还剩", value: Fmt.cny(loan.remainingCNY))
-                if loan.hasBalance {
+                VStack(alignment: .leading, spacing: 2) {
+                    LabeledContent("还剩", value: Fmt.cny(loan.remainingCNY))
+                    if loan.usesDrawLedger, loan.drawsOwedKnown {
+                        Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if let ci = loan.cumulativeInterest, loan.repayMethod == .none {
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent("累计已付利息", value: Fmt.cny(ci))
+                        Text("= 已还总额 − 已经还掉的本金（借入 − 现在还剩的本金）")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if loan.hasBalance, !loan.usesDrawLedger {
                     let after = loan.paidAfterBalance
                     let isLoan = loan.repayMethod != .none
-                    Text(after > 0
-                         ? L("按 %@ 截图里平台显示的 %@，减去之后又还的 %@", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY), Fmt.cny(after))
-                         : isLoan
-                         ? L("按 %@ 截图里的剩余本金（%@）；利息另算", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY))
-                         : L("按 %@ 截图里平台显示的数字（含利息）", Fmt.day(loan.balanceDate)))
-                        .font(.caption).foregroundStyle(.secondary)
-                    if loan.balancePrincipal >= 0 { LabeledContent("其中剩余本金", value: Fmt.cny(max(0, loan.balancePrincipal - loan.paidAfterBalance))) }
+                    let principal = max(0, loan.balancePrincipal - after)
+                    // 本金和利息都来自截图、但平台本身没给"总共还欠"时（借呗这类），说清楚是怎么算的
+                    let split = !isLoan && after <= 0 && loan.balancePrincipal >= 0
+                        && loan.balanceCNY > loan.balancePrincipal + 0.01
+                    if loan.isClosed {
+                        Text("已全部还清（截图显示已结清）")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text(after > 0
+                             ? L("按 %@ 截图里平台显示的 %@，减去之后又还的 %@", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY), Fmt.cny(after))
+                             : isLoan
+                             ? L("按 %@ 截图里的剩余本金（%@）；利息另算", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY))
+                             : split
+                             ? L("剩余本金 %@ ＋ 还款计划里还要付的利息 %@（都来自截图）", Fmt.cny(principal), Fmt.cny(loan.balanceCNY - loan.balancePrincipal))
+                             : L("按 %@ 截图里平台显示的数字（含利息）", Fmt.day(loan.balanceDate)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if loan.balancePrincipal > 0 { LabeledContent("其中剩余本金", value: Fmt.cny(principal)) }
                 }
                 if loan.repaymentsLookIncomplete, loan.repayMethod == .none {
                     Label("已还 + 还剩 比借的还少，还款记录可能还没导全，所以先不算利息。把还款记录从头截全再导入一次就好。", systemImage: "exclamationmark.triangle")
@@ -245,7 +325,7 @@ struct LoanDetailView: View {
                 if let i = loan.interestEstimate, loan.repayMethod == .none {
                     VStack(alignment: .leading, spacing: 2) {
                         LabeledContent("估算利息", value: Fmt.cny(i))
-                        Text("= 已还 + 还剩 − 累计借款，也就是这些借款一共多付了多少")
+                        Text(L("= 累计已付利息 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.cumulativeInterest ?? 0), Fmt.cny(loan.interestLeftEstimate ?? 0)))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -299,6 +379,7 @@ struct LoanDetailView: View {
         .sheet(isPresented: $addingRepayment) { RepaymentEditView(loan: loan, repayment: nil) }
         .sheet(isPresented: $importing) { LoanImportView(preset: loan) }
         .sheet(item: $editingDraw) { LoanDrawEditView(loan: loan, draw: $0) }
+        .sheet(item: $detailDraw) { LoanDrawDetailView(loan: loan, draw: $0) }
         .sheet(isPresented: $addingDraw) { LoanDrawEditView(loan: loan, draw: nil) }
         .sheet(item: $editingRepayment) { RepaymentEditView(loan: loan, repayment: $0) }
         .sheet(isPresented: $editing) { LoanEditView(loan: loan, onDelete: { dismiss() }) }
@@ -309,6 +390,46 @@ struct LoanDetailView: View {
 }
 
 extension LoanDetailView {
+    /// 微粒贷 / 借呗这类「多笔借款 + 固定还款日汇总出账」的汇总
+    @ViewBuilder var drawsSummarySection: some View {
+        let active = (loan.draws ?? []).filter { !$0.isPaidOff }
+        Section {
+            HStack {
+                StatCell(title: "本月应还", value: Fmt.cny(thisMonthDue()),
+                         sub: loan.dueDay > 0 ? L("每月 %lld 号", loan.dueDay) : nil)
+                StatCell(title: "本期应付利息", value: loan.currentPeriodInterest.map { Fmt.cny($0) } ?? "-",
+                         sub: L("这一期要付的，不含已付的"))
+            }
+            // 「剩余本金」按「借款明细」每笔的还欠加起来（未还本金 + 剩余需支付利息估算），改一笔这里就变
+            HStack {
+                StatCell(title: "剩余本金", value: Fmt.cny(loan.remainingCNY),
+                         sub: L("%lld 笔在还 · 含剩余利息（估）", active.count))
+                StatCell(title: "其中未还本金", value: loan.principalLeftNow.map { Fmt.cny($0) } ?? "-")
+            }
+            HStack {
+                StatCell(title: "估算利息", value: loan.interestEstimate.map { Fmt.cny($0) } ?? "-",
+                         sub: L("已付 %@ ＋ 未付 %@", Fmt.cny(loan.cumulativeInterest ?? 0), Fmt.cny(loan.interestLeftEstimate ?? 0)))
+                StatCell(title: "累计已付利息", value: loan.cumulativeInterest.map { Fmt.cny($0) } ?? "-")
+            }
+        } header: {
+            Text("汇总")
+        } footer: {
+            Text("这几笔是在还的，上面的数字全都按「借款明细」里每一笔加起来：还剩 = 未还本金 ＋ 剩余需支付利息（估算）。改某一笔的金额，这里和其它页面立刻跟着变。")
+        }
+    }
+
+    /// 这个月该还多少：有本月的计划就用计划，否则用「每月大约还」
+    func thisMonthDue() -> Double {
+        let cal = Calendar.current
+        let now = Date()
+        let dues = (loan.dues ?? []).filter { cal.isDate($0.date, equalTo: now, toGranularity: .month) }
+        if !dues.isEmpty { return dues.reduce(0) { $0 + $1.amountCNY } }
+        if let n = loan.nextDueDate(), cal.isDate(n, equalTo: now, toGranularity: .month) {
+            return loan.dueAmount(on: n)
+        }
+        return max(0, loan.monthlyCNY)
+    }
+
     /// 房贷、分期这类有固定还款方式的：期数、利率、利息
     @ViewBuilder var loanInfoSection: some View {
         let total = loan.termMonths
@@ -339,7 +460,9 @@ extension LoanDetailView {
         } header: {
             Text("贷款信息")
         } footer: {
-            Text("每期金额是按「还款方式 + 利率 + 剩余期数」算的，和银行的计算方式一样。利率变了就重新截一张概要页导入，会按新利率重算。")
+            if !loan.isClosed {
+                Text("每期金额是按「还款方式 + 利率 + 剩余期数」算的，和银行的计算方式一样。利率变了就重新截一张概要页导入，会按新利率重算。")
+            }
         }
     }
 
@@ -377,55 +500,173 @@ extension LoanDetailView {
         }
     }
 
-    /// 借款明细：还在还的全部显示，已还清的折叠
+    /// 借款明细：还在还的全部显示（每笔标出 未还本金 + 剩余利息（估） = 还欠），已还清的折叠
     @ViewBuilder var drawsSection: some View {
         let all = (loan.draws ?? []).sorted { $0.date > $1.date }
-        let active = all.filter { !$0.isPaidOff }
+        let active = loan.drawOwedRows
         let done = all.filter(\.isPaidOff)
         Section {
-            ForEach(active) { d in drawRow(d) }
+            ForEach(active) { row in drawRow(row) }
             if !done.isEmpty {
                 DisclosureGroup(L("已还清 %lld 笔，共 %@", done.count, Fmt.cny(done.reduce(0) { $0 + $1.amountCNY })), isExpanded: $showAllDraws) {
-                    ForEach(done) { d in drawRow(d) }
+                    ForEach(done) { d in doneDrawRow(d) }
                 }
             }
             Button { editingDraw = nil; addingDraw = true } label: { Label("添加借款明细", systemImage: "plus") }
         } header: {
             Text("借款明细")
         } footer: {
-            let owed = active.filter { $0.owedCNY >= 0 }
-            if !owed.isEmpty {
-                Text(L("在还的 %lld 笔共借 %@，平台显示还欠 %@", active.count, Fmt.cny(active.reduce(0) { $0 + $1.amountCNY }), Fmt.cny(owed.reduce(0) { $0 + $1.owedCNY })))
+            if loan.usesDrawLedger, loan.drawsOwedKnown, !active.isEmpty {
+                Text(L("在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余本金」是同一个数）",
+                       active.count, Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal), Fmt.cny(loan.drawsOwedTotal)))
+            } else {
+                Text(L("在还 %lld 笔、已还清 %lld 笔。点一笔看它的总借款、期数、利率和还剩多少（未还本金 ＋ 剩余利息）。", active.count, done.count))
             }
         }
     }
 
-    private func drawRow(_ d: LoanDraw) -> some View {
-        Button { editingDraw = d } label: { drawLabel(d).contentShape(Rectangle()) }
+    private func drawRow(_ row: DrawOwed) -> some View {
+        Button { detailDraw = row.draw } label: { drawLabel(row).contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .swipeActions {
-                Button(role: .destructive) { context.delete(d) } label: { Label("删除", systemImage: "trash") }
+                Button(role: .destructive) { context.delete(row.draw) } label: { Label("删除", systemImage: "trash") }
             }
             .contextMenu {
-                Button { editingDraw = d } label: { Label("编辑", systemImage: "pencil") }
-                Button(role: .destructive) { context.delete(d) } label: { Label("删除", systemImage: "trash") }
+                Button { detailDraw = row.draw } label: { Label("查看", systemImage: "info.circle") }
+                Button { editingDraw = row.draw } label: { Label("编辑", systemImage: "pencil") }
+                Button(role: .destructive) { context.delete(row.draw) } label: { Label("删除", systemImage: "trash") }
             }
     }
 
-    private func drawLabel(_ d: LoanDraw) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func doneDrawRow(_ d: LoanDraw) -> some View {
+        Button { detailDraw = d } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(Fmt.fullDay(d.date)); Spacer()
+                    Text(L("借 %@", Fmt.cny(d.amountCNY))).monospacedDigit()
+                }
+                Text("已还清").font(.caption).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .swipeActions {
+            Button(role: .destructive) { context.delete(d) } label: { Label("删除", systemImage: "trash") }
+        }
+        .contextMenu {
+            Button { detailDraw = d } label: { Label("查看", systemImage: "info.circle") }
+            Button { editingDraw = d } label: { Label("编辑", systemImage: "pencil") }
+            Button(role: .destructive) { context.delete(d) } label: { Label("删除", systemImage: "trash") }
+        }
+    }
+
+    private func drawLabel(_ row: DrawOwed) -> some View {
+        let d = row.draw
+        return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(Fmt.fullDay(d.date))
                 Spacer()
                 Text(L("借 %@", Fmt.cny(d.amountCNY))).monospacedDigit()
             }
             HStack(spacing: 8) {
-                if d.isPaidOff { Text("已还清") } else if d.owedCNY >= 0 { Text(L("还欠 %@", Fmt.cny(d.owedCNY))) }
+                if row.owed >= 0 { Text(L("还欠 %@", Fmt.cny(row.owed))).fontWeight(.medium) }
+                if d.periodsLeft >= 0 { Text(L("还剩 %lld 期", d.periodsLeft)) }
                 if !d.method.isEmpty { Text(d.method) }
-                if d.periodsLeft >= 0, !d.isPaidOff { Text(L("还剩 %lld 期", d.periodsLeft)) }
             }
             .font(.caption).foregroundStyle(.secondary)
+            if row.owed >= 0 {
+                Text(L("未还本金 %@ ＋ 剩余利息（估）%@", Fmt.cny(row.principal), Fmt.cny(row.interest)))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
         }
+    }
+}
+
+/// 一笔借款的详细情况：总借款、总期数、已还/剩余期数、分期方式、利率、剩余本金
+struct LoanDrawDetailView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    let loan: Loan
+    let draw: LoanDraw
+    @State private var editing = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("总借款", value: Fmt.cny(draw.amountCNY))
+                    LabeledContent("借款日", value: Fmt.fullDay(draw.date))
+                    LabeledContent("状态", value: draw.isPaidOff ? L("已还清") : L("还款中"))
+                    if !draw.method.isEmpty { LabeledContent("分期方式", value: draw.method) }
+                }
+                if !draw.isPaidOff {
+                    Section {
+                        if let total = termTotal {
+                            LabeledContent("总期数", value: L("%lld 期", total))
+                            LabeledContent("已还期数", value: L("%lld 期", max(0, draw.paidPeriods)))
+                            LabeledContent("剩余期数", value: L("%lld 期", max(0, total - max(0, draw.paidPeriods))))
+                        } else if draw.periodsLeft >= 0 {
+                            LabeledContent("剩余期数", value: L("%lld 期", draw.periodsLeft))
+                        }
+                        if draw.annualRate > 0 { LabeledContent("年利率", value: String(format: "%.2f%%", draw.annualRate)) }
+                        if let per = perPeriod { LabeledContent("每期大约还", value: Fmt.cny(per)) }
+                    } footer: {
+                        if draw.termMonths > 0 && draw.paidPeriods == 0 {
+                            Text("总期数是从截图里认出来的；如果没认到，就只显示剩余期数。")
+                        }
+                    }
+                    // 剩余本金 = 「借款明细」里这一笔的「还欠」= 未还本金 + 剩余需支付利息（估算）
+                    Section {
+                        if let owed = draw.owedTotal {
+                            VStack(alignment: .leading, spacing: 2) {
+                                LabeledContent("剩余本金", value: Fmt.cny(owed))
+                                Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(draw.principalLeft ?? 0), Fmt.cny(draw.interestLeft ?? 0)))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let p = draw.principalLeft, p > 0 { LabeledContent("其中未还本金", value: Fmt.cny(p)) }
+                        if let i = draw.interestLeft, i > 0 { LabeledContent("剩余需支付利息（估）", value: Fmt.cny(i)) }
+                        if draw.owedCNY > 0, let owed = draw.owedTotal, abs(draw.owedCNY - owed) > 1 {
+                            LabeledContent("平台显示提前还清要还", value: Fmt.cny(draw.owedCNY))
+                        }
+                    } footer: {
+                        Text("改了这笔的「还欠」，借款页的还剩、剩余本金、估算利息和每月计划会一起跟着变。")
+                    }
+                } else {
+                    Section {
+                        LabeledContent("这笔已经全部还清", value: Fmt.cny(draw.amountCNY))
+                    }
+                }
+                Section {
+                    Button { editing = true } label: { Label("编辑这笔", systemImage: "pencil") }
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("删除这笔", systemImage: "trash") }
+                }
+            }
+            .navigationTitle("这笔借款")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+            }
+            .sheet(isPresented: $editing) { LoanDrawEditView(loan: loan, draw: draw) }
+            .deleteConfirm($confirmDelete) {
+                context.delete(draw)
+                dismiss()
+            }
+        }
+    }
+
+    private var termTotal: Int? {
+        if draw.termMonths > 0 { return draw.termMonths }
+        if draw.paidPeriods > 0, draw.periodsLeft > 0 { return draw.paidPeriods + draw.periodsLeft }
+        return nil
+    }
+
+    private var perPeriod: Double? {
+        guard let n = termTotal, n > 1, draw.annualRate > 0, draw.amountCNY > 0 else { return nil }
+        return LoanDraw.annuityPayment(principal: draw.amountCNY, monthlyRate: draw.annualRate / 1200, periods: n).rounded(to: 2)
     }
 }
 
@@ -439,14 +680,22 @@ struct LoanDrawEditView: View {
     @State private var date = Date()
     @State private var amount: Double = 0
     @State private var paidOff = false
-    @State private var owed: Double = 0
-    @State private var owedKnown = false
     @State private var method = ""
     @State private var confirmDelete = false
     @State private var interestOnly = false
     @State private var rate: Double = 0
     @State private var left = 0
     @State private var nextDate = Date()
+    // 还剩 = 未还本金 + 剩余需支付利息（估算），三个格子互相联动
+    @State private var principalField: Double = 0
+    @State private var interestField: Double = 0
+    @State private var owedField: Double = 0
+    @State private var principalEdited = false
+    @State private var interestEdited = false
+    @State private var baselinePrincipal: Double = 0
+    @State private var baselineInterest: Double = 0
+    @State private var loaded = false
+    @State private var syncing = false
 
     var body: some View {
         NavigationStack {
@@ -458,9 +707,14 @@ struct LoanDrawEditView: View {
                 }
                 if !paidOff {
                     Section {
-                        Toggle("知道这笔现在还欠多少", isOn: $owedKnown)
-                        if owedKnown { AmountField(title: "还欠", value: $owed, suffix: "元") }
+                        AmountField(title: "还欠（未还本金 ＋ 剩余利息）", value: $owedField, suffix: "元")
+                        AmountField(title: "其中未还本金", value: $principalField, suffix: "元")
+                        AmountField(title: "剩余需支付利息（估）", value: $interestField, suffix: "元")
                         TextField("还款方式", text: $method, prompt: Text("例如：先息后本（可不填）"))
+                    } header: {
+                        Text("这笔还剩多少")
+                    } footer: {
+                        Text("三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。改完这里，借款页的还剩、剩余本金、估算利息和每月计划都会一起变。")
                     }
                     Section {
                         Toggle("这笔按先息后本还（每期只还利息）", isOn: $interestOnly)
@@ -487,7 +741,7 @@ struct LoanDrawEditView: View {
                     }
                 }
             }
-            .sheetForm(minHeight: 420)
+            .sheetForm(minHeight: 480)
             .navigationTitle(draw == nil ? "添加借款明细" : "编辑借款明细")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -502,12 +756,50 @@ struct LoanDrawEditView: View {
             .onAppear {
                 if let d = draw {
                     date = d.date; amount = d.amountCNY; paidOff = d.isPaidOff
-                    owedKnown = d.owedCNY >= 0 && !d.isPaidOff; owed = max(0, d.owedCNY); method = d.method
+                    method = d.method
                     interestOnly = d.method.contains("先息后本")
                     rate = max(0, d.annualRate)
                     left = max(0, d.periodsLeft)
                     nextDate = d.nextDueDate > Date.distantPast ? d.nextDueDate : Date()
+                    let p = d.principalLeft ?? max(0, d.amountCNY)
+                    let i = d.interestLeft ?? 0
+                    principalField = p
+                    interestField = i
+                    owedField = (p + i).rounded(to: 2)
                 }
+                baselinePrincipal = principalField
+                baselineInterest = interestField
+                loaded = true
+            }
+            .onChange(of: principalField) { _, new in
+                guard loaded, !syncing, new != baselinePrincipal else { return }
+                principalEdited = true
+                syncing = true
+                owedField = (principalField + interestField).rounded(to: 2)
+                syncing = false
+            }
+            .onChange(of: interestField) { _, new in
+                guard loaded, !syncing, new != baselineInterest else { return }
+                interestEdited = true
+                syncing = true
+                owedField = (principalField + interestField).rounded(to: 2)
+                syncing = false
+            }
+            .onChange(of: owedField) { _, new in
+                guard loaded, !syncing else { return }
+                guard new != baselinePrincipal + baselineInterest else { return }
+                principalEdited = true
+                syncing = true
+                principalField = max(0, (new - interestField).rounded(to: 2))
+                syncing = false
+            }
+            .onChange(of: amount) { _, new in
+                guard loaded, !principalEdited else { return }
+                syncing = true
+                principalField = new
+                baselinePrincipal = new
+                owedField = (new + interestField).rounded(to: 2)
+                syncing = false
             }
         }
     }
@@ -516,11 +808,18 @@ struct LoanDrawEditView: View {
         let d: LoanDraw
         if let x = draw { d = x } else { d = LoanDraw(date: date, amountCNY: amount, loan: loan); context.insert(d) }
         d.date = date; d.amountCNY = amount; d.status = paidOff ? 1 : 0
-        d.owedCNY = paidOff ? 0 : (owedKnown ? owed : -1)
         d.method = interestOnly ? L("先息后本") : method
         d.annualRate = interestOnly && rate > 0 ? rate : -1
         d.periodsLeft = interestOnly ? (left > 0 ? left : -1) : d.periodsLeft
         d.nextDueDate = interestOnly ? nextDate : d.nextDueDate
+        if paidOff {
+            d.owedCNY = 0; d.principalLeftCNY = 0; d.interestLeftCNY = 0
+        } else {
+            // 手工改过才写死，没改就留着让程序按利率/期数自动算
+            if principalEdited || draw == nil { d.principalLeftCNY = max(0, principalField).rounded(to: 2) }
+            d.interestLeftCNY = interestEdited ? max(0, interestField).rounded(to: 2) : -1
+            d.owedCNY = d.owedTotal ?? -1
+        }
         if interestOnly, loan.method == 0 { loan.method = RepayMethod.interestOnly.rawValue }
         loan.principalCNY = (loan.draws ?? []).reduce(0) { $0 + $1.amountCNY } + (draw == nil && !(loan.draws ?? []).contains(d) ? amount : 0)
     }
@@ -536,10 +835,11 @@ struct UpcomingMonthsSection: View {
             Section {
                 ForEach(months, id: \.month) { m in
                     DisclosureGroup {
-                        ForEach(m.items, id: \.name) { it in
-                            HStack {
+                        ForEach(Array(m.items.enumerated()), id: \.offset) { _, it in
+                            HStack(spacing: 6) {
                                 Text(it.name)
                                 Text(Fmt.day(it.date)).foregroundStyle(.secondary)
+                                if it.paidOff { Tag(text: "已还清", color: .secondary) }
                                 Spacer()
                                 Text(Fmt.cny(it.amount)).monospacedDigit()
                             }
@@ -556,12 +856,12 @@ struct UpcomingMonthsSection: View {
             } header: {
                 Text("接下来每月要还")
             } footer: {
-                Text("有还款计划的按计划金额，其他按「每月大约还」估算。")
+                Text("有还款计划的按计划金额，其他按「每月大约还」估算。已经还清的借款也列出来，后面标着「已还清」。")
             }
         }
     }
 
-    struct Item { var name: String; var date: Date; var amount: Double }
+    struct Item { var name: String; var date: Date; var amount: Double; var paidOff: Bool = false }
     struct Month { var month: Date; var items: [Item]; var total: Double }
 
     static func plan(_ loans: [Loan], months count: Int = 6, now: Date = Date()) -> [Month] {
@@ -569,20 +869,16 @@ struct UpcomingMonthsSection: View {
         let start = Stats.monthStart(now)
         guard let end = cal.date(byAdding: .month, value: count, to: start) else { return [] }
         var items: [Item] = []
-        for l in loans where !l.isClosed {
+        for l in loans {
+            // 今天以后的计划
             let dues = l.upcomingDues(after: now).filter { $0.date < end }
-            if !dues.isEmpty {
-                items += dues.map { Item(name: l.name, date: $0.date, amount: $0.amountCNY) }
-                continue
-            }
-            guard l.dueDay > 0, l.monthlyCNY > 0 else { continue }
-            var cursor = now
-            var left = l.remainingCNY
-            while left > 0.005, let d = Loan.nextDate(day: l.dueDay, after: cursor), d < end {
-                let a = min(l.monthlyCNY, left)
-                items.append(Item(name: l.name, date: d, amount: a))
-                left -= a
-                cursor = cal.date(byAdding: .day, value: 1, to: d)!
+            for d in dues { items.append(Item(name: l.name, date: d.date, amount: d.amountCNY)) }
+            // 这个月已经还过、计划里又没有的（比如已经还清的闪电贷、本月 2 号已经扣过的微粒贷）：
+            // 用实际的还款记录列出来，标上「已还清」
+            let dueMonths = Set(dues.map { Stats.monthStart($0.date) })
+            let reps = (l.repayments ?? []).filter { $0.date >= start && $0.date <= now && $0.date < end }
+            for r in reps where !dueMonths.contains(Stats.monthStart(r.date)) {
+                items.append(Item(name: l.name, date: r.date, amount: r.amountCNY, paidOff: l.isClosed))
             }
         }
         let grouped = Dictionary(grouping: items) { Stats.monthStart($0.date) }
@@ -641,7 +937,14 @@ struct LoanEditView: View {
                         ForEach(1...31, id: \.self) { Text("\($0) 号").tag($0) }
                     }
                 }
-                if loan != nil {
+                if let l = loan, l.usesDrawLedger {
+                    Section {
+                        Text(L("这笔有多笔借款明细，还剩 = 每笔的「未还本金 ＋ 剩余需支付利息（估）」加起来。要改数字就去「借款明细」里改单笔，这里不用填。"))
+                            .font(.callout).foregroundStyle(.secondary)
+                    } header: {
+                        Text("还剩多少")
+                    }
+                } else if loan != nil {
                     Section {
                         Toggle("按平台显示的数字算还剩", isOn: $useBalance)
                         if useBalance {

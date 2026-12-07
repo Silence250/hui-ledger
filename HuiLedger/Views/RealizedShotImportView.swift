@@ -205,7 +205,13 @@ struct RealizedShotImportView: View {
     // MARK: 保存
 
     private func save() {
+        // 再加一道：同一笔（代码+日期+数量+金额+损益都一样）已经存过就跳过
+        var seen = Set(((try? context.fetch(FetchDescriptor<RealizedPL>())) ?? []).map(\.dedupeKey))
         for r in rows where r.include {
+            let key = RealizedPL.dedupeKey(market: "JP", codeKey: r.codeKey, code: r.code, date: r.tradeDate,
+                                          quantity: r.quantity, amountJPY: r.amountJPY, profitJPY: r.profitJPY)
+            if seen.contains(key) { continue }
+            seen.insert(key)
             let m = RealizedPL(tradeDate: r.tradeDate, code: r.code, name: r.name, market: "JP",
                                side: r.isSell ? 1 : 0, quantity: r.quantity, profitJPY: r.profitJPY)
             m.priceNative = r.price

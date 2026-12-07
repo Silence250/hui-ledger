@@ -25,6 +25,107 @@ enum DebugSeed {
         try? context.save()
     }
 
+    /// 仅调试版：-testStockSync YES 模拟「两台机器各导一次同一只股票」，看同步后会不会变成两条
+    @MainActor static func runStockSyncTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testStockSync") else { return }
+        let cal = Calendar.current
+        let day = cal.startOfDay(for: Date())
+        // 本机这条是 50 股（uid A）
+        let mine = Stock(code: "9531", name: "東京瓦斯", market: "JP", currency: "JPY")
+        mine.shares = 50; mine.price = 7234; mine.valueJPY = 361700; mine.avgCost = 5965.54
+        mine.snapshotDate = day; mine.account = ""
+        context.insert(mine)
+        try? context.save()
+        // 另一台机器导的同一只：uid 不同、账户列是「特定」、时间稍晚
+        let other = Stock(code: "9531", name: "東京瓦斯", market: "JP", currency: "JPY")
+        other.shares = 50; other.price = 7234; other.valueJPY = 361700; other.avgCost = 5965.54
+        other.snapshotDate = day; other.account = "特定"
+        other.updatedAt = Date().addingTimeInterval(60)
+        other.codeKey = "9531"
+        // 造一份「对方设备」的快照
+        let snap = SyncSnapshot(deviceID: "B", deviceName: "另一台",
+                                exchanges: [], loans: [], repayments: [],
+                                ledger: [], tombs: [], stocks: [other.dto])
+        let before = (try? context.fetch(FetchDescriptor<Stock>()))?.filter { $0.code == "9531" }.count ?? -1
+        _ = try? SyncStore.merge(snap, into: context)
+        let after = (try? context.fetch(FetchDescriptor<Stock>()))?.filter { $0.code == "9531" } ?? []
+        print("STOCKSYNC 同步前 9531=\(before) 条 → 同步后 \(after.count) 条",
+              "股数=\(after.map { $0.shares }) 账户=\(after.map { $0.account.isEmpty ? "(空)" : $0.account })")
+        print("STOCKSYNC \(after.count == 1 ? "✅ 收敛成一条" : "❌ 还是重复")")
+        exit(0)
+    }
+
+    /// 仅调试版：-testDedupe YES 合并库里重复的持仓并打印前后条数（看真实数据能不能收敛）
+    @MainActor static func runDedupeTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testDedupe") else { return }
+        let before = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
+        print("DEDUPE 前 stocks=\(before.count) 身份数=\(Set(before.map { StockIdentity.key($0) }).count)")
+        let n = StockDedupe.run(context)
+        let after = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
+        print("DEDUPE 删除=\(n) 后 stocks=\(after.count) 身份数=\(Set(after.map { StockIdentity.key($0) }).count)")
+        for s in after.sorted(by: { $0.marketValueJPY > $1.marketValueJPY }) {
+            print("DEDUPE   \(s.code)|key=\(s.codeKey)|acc=\(s.account)|sh=\(s.shares)|val=\(Int(s.marketValueJPY))|closed=\(s.isClosed)")
+        }
+        let total = StockDedupe.merged(after.filter { !$0.isClosed && $0.shares > 0 }).reduce(0.0) { $0 + $1.marketValueJPY }
+        print("DEDUPE 持有中合计=\(Int(total))")
+        exit(0)
+    }
+
+    /// 仅调试版：-testChartDump YES 把「总资产 / 累计盈亏 / 当日涨跌」三个数背后的数据全打出来
+    /// （配合 -debugStore 用真实库的副本跑，不碰真实数据）
+    @MainActor static func runChartDumpTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testChartDump") else { return }
+        let stocks = ((try? context.fetch(FetchDescriptor<Stock>())) ?? []).sorted { $0.codeKey < $1.codeKey }
+        print("DUMP 持仓记录 \(stocks.count) 条")
+        for s in stocks {
+            print("DUMP   \(s.isClosed ? "已卖" : "持有") [\(s.market)/\(s.currency)] code=\(s.code) key=\(s.codeKey)",
+                  "sh=\(s.shares) avg=\(s.avgCost) px=\(s.price) prev=\(s.prevPrice) valueJPY=\(s.valueJPY) pnlJPY=\(s.pnlJPY)",
+                  "→市值\(Int(s.marketValueJPY)) 成本\(Int(s.costJPY)) 盈亏\(Int(s.profitJPY)) 今日\(Int(s.dayChange))",
+                  "快照日=\(Fmt.fullDay(s.snapshotDate))")
+        }
+        let merged = StockDedupe.merged(stocks.filter { !$0.isClosed && $0.shares > 0 })
+        print("DUMP 合并后 \(merged.count) 只：市值\(Int(merged.reduce(0) { $0 + $1.marketValueJPY }))",
+              "成本\(Int(merged.reduce(0) { $0 + $1.costJPY })) 盈亏\(Int(merged.reduce(0) { $0 + $1.profitJPY }))",
+              "今日\(Int(merged.reduce(0) { $0 + $1.dayChange }))")
+
+        let snaps = ((try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []).sorted { $0.date < $1.date }
+        print("DUMP 快照 \(snaps.count) 条")
+        for s in snaps {
+            let lines = s.lines ?? []
+            print("DUMP   \(StockSnapshot.dayKey(s.date)) 市值=\(Int(s.totalValueJPY)) 成本=\(Int(s.totalCostJPY))",
+                  "盈亏=\(Int(s.totalPnlJPY)) 今日=\(Int(s.dayChangeJPY)) 行=\(lines.count)",
+                  "行内市值和=\(Int(lines.reduce(0) { $0 + $1.valueJPY })) 行内盈亏和=\(Int(lines.reduce(0) { $0 + $1.pnlJPY }))")
+        }
+        for s in snaps {
+            let lines = s.lines ?? []
+            guard !lines.isEmpty else { continue }
+            print("DUMP   └ \(StockSnapshot.dayKey(s.date)) 的行：")
+            for l in lines {
+                print("DUMP      \(l.codeKey)|\(l.name)|市值\(Int(l.valueJPY))|盈亏\(Int(l.pnlJPY))")
+            }
+        }
+        let flows = ((try? context.fetch(FetchDescriptor<CashFlow>())) ?? []).sorted { $0.date < $1.date }
+        print("DUMP 入金出金 \(flows.count) 笔")
+        for f in flows {
+            print("DUMP   \(Fmt.fullDay(f.date)) \(Int(f.amountJPY)) \(f.note) source=\(f.source) uid=\(f.uid) 改于\(Fmt.fullDay(f.updatedAt))")
+        }
+
+        if let first = snaps.first, let last = snaps.last {
+            // 和界面一样：只算起点之后发生的入金 / 出金
+            let inRange = flows.filter { $0.date > first.date && $0.date <= last.date }
+            let dep = inRange.filter { $0.amountJPY > 0 }.reduce(0) { $0 + $1.amountJPY }
+            let wd = inRange.filter { $0.amountJPY < 0 }.reduce(0) { $0 + $1.amountJPY }
+            print("DUMP 首点=\(StockSnapshot.dayKey(first.date)) \(Int(first.totalValueJPY))",
+                  "末点=\(StockSnapshot.dayKey(last.date)) \(Int(last.totalValueJPY))",
+                  "差额=\(Int(last.totalValueJPY - first.totalValueJPY)) 入金=\(Int(dep)) 出金=\(Int(wd))",
+                  "其中涨跌=\(Int(last.totalValueJPY - first.totalValueJPY - dep - wd))")
+            print("DUMP 累计盈亏 tab 末值=\(Int(last.pnl))  当日涨跌 tab 末值=\(Int(last.dayChangeJPY))")
+            // 快照是不是和现在库里的一致（不一致说明快照是旧数据）
+            print("DUMP 快照末值 vs 现在持仓 \(Int(last.totalValueJPY)) vs \(Int(merged.reduce(0) { $0 + $1.marketValueJPY }))")
+        }
+        exit(0)
+    }
+
     /// 仅调试版：-testAxis YES 打印曲线横轴会标哪几天（确认不会重复显示同一天）
     @MainActor static func runAxisTest(context: ModelContext) {
         guard UserDefaults.standard.bool(forKey: "testAxis") else { return }
@@ -32,7 +133,7 @@ enum DebugSeed {
         let days = snaps.map(\.date)
         print("AXIS 快照 \(days.count) 天：\(days.map { StockSnapshot.dayKey($0) })")
         let unique = Set(days.map { StockSnapshot.dayKey($0) }).count
-        print("AXIS 不同日期数=\(unique) → \(unique >= 3 ? "画曲线" : "显示「无数据」")")
+        print("AXIS 不同日期数=\(unique) → \(unique >= 2 ? "画曲线" : "显示「无数据」")")
         guard days.count > 1 else { print("AXIS 不足两天"); exit(0) }
         let want = min(4, days.count)
         var picked: [Date] = []
@@ -84,8 +185,12 @@ enum DebugSeed {
     }
 
     /// 仅调试版：-seedChart YES 造 10 天的持仓快照 + 2 笔入金/出金，用来看曲线长什么样
+    ///
+    /// ⚠️ 必须同时带 `-debugStore <名字>` 才会执行：之前漏了这个判断，
+    /// 结果假快照和假入金/出金被写进了真实库（用户的真实数据里被混进 10 万入金、4 万出金）。
     @MainActor static func seedChart(context: ModelContext) {
-        guard UserDefaults.standard.bool(forKey: "seedChart") else { return }
+        guard UserDefaults.standard.bool(forKey: "seedChart"),
+              UserDefaults.standard.string(forKey: "debugStore") != nil else { return }
         let snaps = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
         guard let base = snaps.max(by: { $0.date < $1.date }) else { return }
         let cal = Calendar.current
@@ -139,6 +244,91 @@ enum DebugSeed {
         }
     }
 
+    /// 同一天、同一个借款的还款分组（和「按月」页面一样）
+    static func monthGroups(_ items: [Repayment]) -> [(items: [Repayment], total: Double)] {
+        let cal = Calendar.current
+        var order: [String] = []
+        var map: [String: [Repayment]] = [:]
+        for r in items.sorted(by: { $0.date < $1.date }) {
+            let c = cal.dateComponents([.year, .month, .day], from: r.date)
+            let key = String(format: "%04d-%02d-%02d|%@", c.year!, c.month!, c.day!, r.loan?.uid ?? "-")
+            if map[key] == nil { order.append(key); map[key] = [] }
+            map[key]!.append(r)
+        }
+        return order.map { k in (map[k]!, map[k]!.reduce(0) { $0 + $1.amountCNY }) }
+    }
+
+    /// 仅调试版：-testLoanLink YES 验证「改一笔 → 全 App 跟着变」
+    /// 用单独的空数据库跑：-debugStore lnk -testLoanLink YES
+    @MainActor static func runLoanLinkTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testLoanLink") else { return }
+        let l = Loan(name: "测试贷", principalCNY: 0)
+        context.insert(l)
+        let a = LoanDraw(date: Date(), amountCNY: 30_000, loan: l)
+        a.method = "等额本息"; a.annualRate = 9.5; a.termMonths = 24; a.paidPeriods = 11; a.periodsLeft = 13
+        a.principalLeftCNY = 17_000
+        context.insert(a)
+        let b = LoanDraw(date: Date().addingTimeInterval(-86400 * 30), amountCNY: 10_000, loan: l)
+        b.method = "等额本息"; b.annualRate = 9.5; b.termMonths = 24; b.paidPeriods = 11; b.periodsLeft = 13
+        b.principalLeftCNY = 5_700
+        context.insert(b)
+        try? context.save()
+        func dump(_ tag: String) {
+            let p = l.drawsPrincipalTotal, i = l.drawsInterestTotal
+            print("LINK \(tag) 还剩=\(l.remainingCNY) 剩余本金格=\(l.remainingCNY) 未还本金=\(l.principalLeftNow ?? -1) 剩余利息=\(i) 估算利息=\(l.interestEstimate ?? -1) 累计已付利息=\(l.cumulativeInterest ?? -1) 本金合计=\(p)")
+        }
+        dump("初始")
+        // 改第一笔的未还本金（相当于在编辑页改「还欠」）
+        a.principalLeftCNY -= 1_000
+        try? context.save()
+        dump("第一笔本金-1000")
+        // 改第二笔的剩余利息（手工覆盖）
+        b.interestLeftCNY = 500
+        try? context.save()
+        dump("第二笔利息改500")
+        // 把第一笔标成已还清
+        a.status = 1; a.principalLeftCNY = 0; a.interestLeftCNY = 0
+        try? context.save()
+        dump("第一笔已还清")
+        print("LINK 在还笔数=\(l.activeDraws.count) 各笔: " + l.drawOwedRows.map { "\($0.principal)+\($0.interest)=\($0.owed)" }.joined(separator: " | "))
+        exit(0)
+    }
+
+    /// 仅调试版：-testLoanSummary YES 打印每笔借款的汇总数字（截图看不到时用文字核对）
+    @MainActor static func runLoanSummary(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testLoanSummary") else { return }
+        let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+        for l in loans {
+            let active = (l.draws ?? []).filter { !$0.isPaidOff }
+            let closed = (l.draws ?? []).filter(\.isPaidOff)
+            let monthDues = (l.dues ?? []).filter { Calendar.current.isDate($0.date, equalTo: Date(), toGranularity: .month) }
+            print("SUMMARY \(l.name) 借入=\(l.borrowedCNY) 已还=\(l.paidCNY) 还剩=\(l.remainingCNY) 剩余本金=\(String(describing: l.principalLeftNow)) 本期息=\(String(describing: l.currentPeriodInterest)) 累计息=\(String(describing: l.cumulativeInterest))")
+            print("SUMMARY \(l.name) 在还\(active.count)笔 已清\(closed.count)笔 本月计划=\(monthDues.reduce(0) { $0 + $1.amountCNY }) 每月=\(l.monthlyCNY) 日=\(l.dueDay) method=\(l.method) 下次=\(String(describing: l.nextDueDate())) 下次金额=\(l.dueAmount())")
+            for d in active.prefix(6) {
+                print("SUMMARY   \(l.name) 在还 \(Fmt.fullDay(d.date)) 借\(d.amountCNY) 总期=\(d.termMonths) 已还期=\(d.paidPeriods) 剩期=\(d.periodsLeft) 方式=\(d.method) 率=\(d.annualRate) 剩本金=\(d.principalLeftCNY) 还欠=\(d.owedCNY)")
+            }
+            // 统一口径后的每笔：未还本金 + 剩余需支付利息（估算） = 还欠
+            for row in l.drawOwedRows {
+                let d = row.draw
+                print("SUMMARY   ○ \(l.name) \(Fmt.fullDay(d.date)) 未还本金=\(row.principal) 剩余利息估=\(row.interest) 还欠=\(row.owed) 率=\(String(describing: d.monthlyRateEstimate)) 剩期=\(String(describing: d.periodsRemaining))")
+            }
+            print("SUMMARY ○ \(l.name) 明细合计 未还本金=\(l.drawsPrincipalTotal) 剩余利息估=\(l.drawsInterestTotal) 还欠=\(l.drawsOwedTotal) 剩余需付利息=\(String(describing: l.interestLeftEstimate)) 估算利息=\(String(describing: l.interestEstimate))")
+        }
+        let reps = (try? context.fetch(FetchDescriptor<Repayment>(sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
+        let byMonth = Dictionary(grouping: reps) { Stats.monthStart($0.date) }.sorted { $0.key > $1.key }
+        for (m, items) in byMonth.prefix(3) {
+            print("SUMMARY 月份 \(Fmt.month(m)) 原始\(items.count)笔 合计\(items.reduce(0) { $0 + $1.amountCNY })")
+            for g in monthGroups(items) {
+                print("SUMMARY   分组 \(g.items.first?.loan?.name ?? "-") \(Fmt.day(g.items[0].date)) 笔数=\(g.items.count) 合计=\(g.total)")
+            }
+        }
+        for m in UpcomingMonthsSection.plan(loans) {
+            print("SUMMARY 接下来 \(Fmt.month(m.month)) 合计=\(m.total)")
+            for it in m.items { print("SUMMARY   - \(it.name) \(Fmt.day(it.date)) \(it.amount)\(it.paidOff ? " 已还清" : "")") }
+        }
+        exit(0)
+    }
+
     /// 仅调试版：-testLoanImport <文件夹> -testLoanName <平台名>：识别文件夹里的截图并导入（导两次验证不重复），打印结果后退出
     @MainActor static func runLoanImportTest(context: ModelContext) {
         let ud = UserDefaults.standard
@@ -155,6 +345,19 @@ enum DebugSeed {
         }
         print("LOANTEST files=\(files.count)")
         let merged = LoanScreenParser.merge(results)
+        print("LOANTEST merged draws=\(merged.draws.count) active=\(merged.draws.filter { $0.status != 1 }.count)",
+              "reps=\(merged.repays.count) dues=\(merged.dues.count) details=\(merged.details.count)",
+              "bal=\(merged.balanceTotal ?? -1) principal=\(merged.balancePrincipal ?? -1)")
+        for d in merged.draws.filter({ $0.status != 1 }) {
+            print("LOANTEST active draw", Fmt.fullDay(d.date), d.amount, d.method, "left=\(d.periodsLeft ?? -1)")
+        }
+        for d in merged.dues {
+            print("LOANTEST due", Fmt.fullDay(d.date), d.amount, "本金=\(d.principalPart) 息=\(d.interestPart)")
+        }
+        if UserDefaults.standard.bool(forKey: "testLoanDump") {
+            for d in merged.draws { print("LOANTEST dumpdraw \(LoanScreenParser.key(d.date, 0)) \(d.amount) \(d.status ?? -1)") }
+            for p in merged.repays { print("LOANTEST dumprep \(LoanScreenParser.key(p.date, 0)) \(p.amount)") }
+        }
         for round in 1...2 {
             let loan = (try? context.fetch(FetchDescriptor<Loan>()))?.first { $0.name == name }
             let (d, r, u) = LoanImportView.rows(from: merged)
@@ -185,7 +388,8 @@ enum DebugSeed {
         }
         guard let bank = LoanBankParser.merge(banks) else { print("BANKTEST no result"); exit(1) }
         print("BANKTEST merged amount=\(bank.loanAmount ?? -1) term=\(bank.termMonths ?? -1) remain=\(bank.remainingMonths ?? -1)",
-              "rate=\(bank.rate ?? -1) pay=\(bank.payment ?? -1) principal=\(bank.remainingPrincipal ?? -1) method=\(bank.method ?? -1)")
+              "rate=\(bank.rate ?? -1) pay=\(bank.payment ?? -1) principal=\(bank.remainingPrincipal ?? -1) method=\(bank.method ?? -1)",
+              "closed=\(bank.closed) paidTotal=\(bank.paidTotal ?? -1) paidPeriods=\(bank.paidPeriods ?? -1)")
         print("BANKTEST paid rows=\(bank.paidInstallments.count) sum=\(bank.paidInstallments.reduce(0) { $0 + ($1.amount ?? 0) })",
               "interest=\(bank.paidInstallments.reduce(0) { $0 + ($1.interest ?? 0) })")
         let plan = LoanSchedule.generate(principal: bank.remainingPrincipal ?? 0, annualRate: bank.rate ?? 0,
@@ -199,14 +403,18 @@ enum DebugSeed {
             print("BANKTEST round\(round) borrowed=\(l.borrowedCNY) paid=\(l.paidCNY) remaining=\(l.remainingCNY)",
                   "paidInterest=\(l.paidInterest) futureInterest=\(l.futureInterest) dues=\(l.dues?.count ?? 0)",
                   "term=\(l.termMonths) remainMonths=\(l.remainingMonths) monthly=\(l.monthlyCNY) dueDay=\(l.dueDay)",
+                  "closed=\(l.isClosed) progress=\(l.progress) reps=\(l.repayments?.count ?? 0)",
                   "interestEstimate=\(l.interestEstimate ?? -1) next=\(String(describing: l.nextDueDate())) nextAmt=\(l.dueAmount())")
         }
         let all = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+        // 真实库上跑时加 -testBankNoAuto YES：跳过"+70天自动记账"（那会给其它借款插未来记录）
+        if !ud.bool(forKey: "testBankNoAuto") {
         let later = Calendar.current.date(byAdding: .day, value: 70, to: Date())!
         let n1 = LoanAutoRecord.run(loans: all, context: context, now: later)
         let n2 = LoanAutoRecord.run(loans: all, context: context, now: later)
         let l = all.first { $0.name == name }!
         print("BANKTEST auto +70天 记了\(n1) 笔，再跑一次\(n2) 笔；paid=\(l.paidCNY) remaining=\(l.remainingCNY) paidInterest=\(l.paidInterest)")
+        }
         if ud.bool(forKey: "testLoanExit") { exit(0) }
     }
 
@@ -355,7 +563,14 @@ enum DebugSeed {
                       "q=\(x.quantity) px=\(x.priceNative) \(x.currency) amt=\(x.amountJPY) cost=\(x.costJPY) profit=\(x.profitJPY) fx=\(Int(x.fxRate))")
             }
             if ud.bool(forKey: "testCSVSave") {
+                let nowDivs = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
+                var divKeys = Set(nowDivs.map(\.dedupeKey))
+                let nowRpl = (try? context.fetch(FetchDescriptor<RealizedPL>())) ?? []
+                var rplKeys = Set(nowRpl.map(\.dedupeKey))
                 for x in r.dividends {
+                    let dk = Dividend.dedupeKey(codeKey: x.codeKey, name: x.name, date: x.payDate, amountJPY: x.amountJPY)
+                    if divKeys.contains(dk) { continue }
+                    divKeys.insert(dk)
                     let y = Dividend(codeKey: x.codeKey, name: x.name, recordDate: x.payDate, perShare: x.perShare, shares: x.shares)
                     y.kind = x.kind; y.account = x.account; y.currency = x.currency
                     y.amountJPY = x.amountJPY; y.grossJPY = x.grossJPY; y.foreignTaxJPY = x.foreignTaxJPY
@@ -364,6 +579,10 @@ enum DebugSeed {
                     context.insert(y)
                 }
                 for x in r.realized {
+                    let rk = RealizedPL.dedupeKey(market: x.market, codeKey: x.codeKey, code: x.code, date: x.tradeDate,
+                                                  quantity: x.quantity, amountJPY: x.amountJPY, profitJPY: x.profitJPY)
+                    if rplKeys.contains(rk) { continue }
+                    rplKeys.insert(rk)
                     let m = RealizedPL(tradeDate: x.tradeDate, code: x.code, name: x.name, market: x.market,
                                        side: x.isSell ? 1 : 0, quantity: x.quantity, profitJPY: x.profitJPY)
                     m.settleDate = x.settleDate; m.account = x.account; m.priceNative = x.priceNative
@@ -449,8 +668,13 @@ enum DebugSeed {
         }
 
         if ud.bool(forKey: "testShotSave") {
+            var seenDiv = Set(((try? context.fetch(FetchDescriptor<Dividend>())) ?? []).map(\.dedupeKey))
+            var seenRpl = Set(((try? context.fetch(FetchDescriptor<RealizedPL>())) ?? []).map(\.dedupeKey))
             for p in plans {
                 let per = p.times > 0 ? p.perYear / Double(p.times) : p.perYear
+                let dk = Dividend.dedupeKey(codeKey: p.code, name: p.name, date: p.record, amountJPY: per * p.shares)
+                if seenDiv.contains(dk) { continue }
+                seenDiv.insert(dk)
                 let x = Dividend(codeKey: p.code, name: p.name, recordDate: p.record, perShare: per, shares: p.shares)
                 x.payDate = p.known ? p.pay : .distantPast
                 x.status = 0
@@ -461,6 +685,10 @@ enum DebugSeed {
             }
             let day = Calendar.current.startOfDay(for: Date())
             for t in trades {
+                let rk = RealizedPL.dedupeKey(market: "JP", codeKey: t.code, code: t.code, date: day,
+                                              quantity: t.quantity, amountJPY: t.quantity * t.price, profitJPY: t.profitJPY)
+                if seenRpl.contains(rk) { continue }
+                seenRpl.insert(rk)
                 let m = RealizedPL(tradeDate: day, code: t.code, name: t.name, market: "JP",
                                    side: t.isSell ? 1 : 0, quantity: t.quantity, profitJPY: t.profitJPY)
                 m.priceNative = t.price; m.currency = "JPY"
@@ -541,7 +769,9 @@ enum DebugSnapshot {
     @MainActor static func runIfRequested() {
         guard let name = UserDefaults.standard.string(forKey: "snap") else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            NSApp.windows.first { $0.isVisible }?.setContentSize(NSSize(width: 1100, height: max(820, UserDefaults.standard.double(forKey: "snapH"))))
+            // 用 setFrame 才能真正拉高（setContentSize 会被屏幕高度卡住），方便截到页面下半部分
+            let h = max(820, UserDefaults.standard.double(forKey: "snapH"))
+            NSApp.windows.first { $0.isVisible }?.setFrame(NSRect(x: 0, y: -400, width: 1100, height: h), display: true)
         }
         let delay = max(6, UserDefaults.standard.double(forKey: "snapDelay"))
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {

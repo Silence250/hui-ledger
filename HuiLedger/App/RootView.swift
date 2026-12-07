@@ -54,6 +54,8 @@ struct RootView: View {
             DebugSeed.runMonthlyTest()
             DebugSeed.runBackupTest(context: context)
             DebugSeed.runLoanImportTest(context: context)
+            DebugSeed.runLoanSummary(context: context)
+            DebugSeed.runLoanLinkTest(context: context)
             DebugSeed.runBankImportTest(context: context)
             DebugSeed.runLoanCheckTest(context: context)
             DebugSeed.runStockImportTest(context: context)
@@ -61,8 +63,17 @@ struct RootView: View {
             DebugSeed.runDecimalTest()
             DebugSeed.seedChart(context: context)
             DebugSeed.runAxisTest(context: context)
+            DebugSeed.runChartDumpTest(context: context)
             DebugSeed.runCSVTest(context: context)
             DebugSeed.runShotTest(context: context)
+            DebugSeed.runDedupeTest(context: context)
+            DebugSeed.runStockSyncTest(context: context)
+            // 修历史遗留：以前每次导入都新插一批同一只股票，库里可能攒了好几条，这里合成一条
+            if !UserDefaults.standard.bool(forKey: "stockDeduped_v1") {
+                let n = StockDedupe.run(context)
+                UserDefaults.standard.set(true, forKey: "stockDeduped_v1")
+                if n > 0 { print("DEDUPE 合并掉重复持仓 \(n) 条") }
+            }
             if UserDefaults.standard.bool(forKey: "openRealizedShot") { tab = 9 }
             else if UserDefaults.standard.bool(forKey: "openDivPlan") { tab = 10 }
             else if UserDefaults.standard.bool(forKey: "openTradeImport") { tab = 8 }

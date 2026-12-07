@@ -134,9 +134,12 @@ extension Loan {
 
     /// 按还款方式重算还款计划：只换掉今天以后的，以前的还款记录不动
     func rebuildDues(context: ModelContext) {
-        // 清掉上一次算出来的计划（含已经过去的），再按当前利率重建
-        for d in dues ?? [] where d.uid.contains(":auto:") { context.delete(d) }
-        for x in scheduledPlan() where x.amount > 0 {
+        // 先算出新计划；算不出来（没填利率/期数）就原样保留，别把平台给的精确计划删了
+        let items = scheduledPlan().filter { $0.amount > 0 }
+        guard !items.isEmpty else { return }
+        // 全部换掉：包括上一次自动算的，也包括从平台截图导进来的精确计划，避免两份叠在一起
+        for d in dues ?? [] { context.delete(d) }
+        for x in items {
             let d = LoanDue(date: x.date, amountCNY: x.amount, loan: self)
             d.principalPart = x.principal
             d.interestPart = x.interest

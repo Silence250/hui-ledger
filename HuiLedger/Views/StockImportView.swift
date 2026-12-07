@@ -409,7 +409,9 @@ struct StockImportView: View {
             .map { st in
                 var m = MissingState()
                 m.codeKey = st.codeKey; m.name = st.name; m.shares = st.shares; m.market = st.market
-                m.include = true
+                // 基金没有证券代码，截图里那一行少认一个字就整行不见了。这种不自动当「已卖出」，
+                // 默认不勾，让用户自己看一下再决定（股票照旧默认勾上）
+                m.include = !st.code.trimmingCharacters(in: .whitespaces).isEmpty
                 return m
             }
     }
@@ -427,25 +429,51 @@ struct StockImportView: View {
     static func commit(context: ModelContext, rows: [RowState], divs: [DivState], snapshotDate: Date,
                        fxRate: Double, closing: [String] = []) -> (stocks: Int, snapshots: Int, dividends: Int) {
         let cal = Calendar.current
+        // 库里如果已经有多条同一只（账户列不同 / 名字被截断 / 两台机各导一次），先合成一条再比对
+        StockDedupe.run(context)
         let stocks = (try? context.fetch(FetchDescriptor<Stock>())) ?? []
         let snapshots = (try? context.fetch(FetchDescriptor<StockSnapshot>())) ?? []
         let dividends = (try? context.fetch(FetchDescriptor<Dividend>())) ?? []
         let day = cal.startOfDay(for: snapshotDate)
-        var byKey = Dictionary(stocks.map { ($0.codeKey, $0) }, uniquingKeysWith: { a, _ in a })
+        // 用「身份」认同一只，而不是只看 codeKey（老数据 codeKey 可能是被截断的名字）
+        var byKey = Dictionary(stocks.map { (StockIdentity.key($0), $0) }, uniquingKeysWith: { a, b in
+            a.updatedAt >= b.updatedAt ? a : b
+        })
+        // 精确对不上时再按「名字折行碎片」找一遍（基金的完整名和碎片名互为包含）。
+        // 碎片可能同时套在两只基金上（「ファンド＜購入・換金手数料なし＞」），这时看价格：差 20% 以上不是同一只
+        func findStock(_ ident: String, price: Double = 0) -> Stock? {
+            if let s = byKey[ident] { return s }
+            let cands = byKey.filter { StockIdentity.same($0.key, ident) }.map { $0.value }
+            if cands.isEmpty { return nil }
+            if cands.count == 1 {
+                // 只有一条像的也要对价格（碎片名可能被另一只基金占了）
+                let c = cands[0]
+                if price > 0, c.price > 0, abs(c.price - price) / price > 0.2 { return nil }
+                return c
+            }
+            if price > 0 {
+                let near = cands.filter { $0.price <= 0 || abs($0.price - price) / price <= 0.2 }
+                if near.count == 1 { return near[0] }
+                if let best = near.min(by: { abs($0.price - price) < abs($1.price - price) }) { return best }
+            }
+            return nil
+        }
 
         // ① 持仓
         for r in rows where r.include {
             let s: Stock
-            if let old = byKey[r.codeKey] {
+            let ident = StockIdentity.key(code: r.code, name: r.name)
+            if let old = findStock(ident, price: r.price) {
                 s = old
             } else {
                 s = Stock(code: r.code, name: r.name, market: r.market, currency: r.currency)
-                s.codeKey = r.codeKey
+                s.codeKey = StockIdentity.key(code: r.code, name: r.name)
                 context.insert(s)
-                byKey[r.codeKey] = s
+                byKey[StockIdentity.key(code: r.code, name: r.name)] = s
             }
             if !r.code.isEmpty { s.code = r.code }
-            if !r.name.isEmpty { s.name = r.name }
+            // 名字：别用手机截图那种被截断的（「WECエナ・・」）盖掉完整名
+            if !r.name.isEmpty, !r.name.contains("…"), !r.name.contains("・…") { s.name = r.name }
             s.market = r.market
             s.account = r.account
             s.shares = r.shares
@@ -457,18 +485,27 @@ struct StockImportView: View {
             s.pnlJPY = r.pnlJPY
             s.dayChangeJPY = r.prevPrice > 0 ? (r.price - r.prevPrice) * r.shares * r.shareScale * (r.currency == "USD" ? max(fxRate, 1) : 1) : 0
             if r.currency == "USD", fxRate > 0 { s.fxRate = fxRate }
+            // key 留住更完整的那个：名字被 OCR 折行的碎片（「ファンド＜…＞」）不要盖掉完整名
+            if s.codeKey.isEmpty || !StockIdentity.same(s.codeKey, ident) || ident.count >= s.codeKey.count {
+                s.codeKey = ident
+            }
             s.snapshotDate = day
             s.isClosed = false
         }
 
-        // 没勾的（没变化的）也记一下「今天见过」，下次才不会被当成卖掉了
+        // 没勾的（没变化的）也记一下「今天见过」，下次才不会被当成卖掉了；
+        // 之前在别的截图里被误标成「已卖出」的，这次截图里有就恢复成持有
         for r in rows where !r.include {
-            byKey[r.codeKey]?.snapshotDate = day
+            if let st = findStock(StockIdentity.key(code: r.code, name: r.name), price: r.price) {
+                st.snapshotDate = day
+                st.isClosed = false
+            }
         }
 
         // ①-2 截图里没有的：标记成已卖出（数量清零）
         for key in closing {
-            guard let st = byKey[key], !st.isClosed else { continue }
+            let ident = StockIdentity.key(code: "", name: key)
+            guard let st = findStock(key) ?? findStock(ident), !st.isClosed else { continue }
             st.shares = 0
             st.isClosed = true
             st.snapshotDate = day
@@ -521,7 +558,10 @@ struct StockImportView: View {
             divCount += 1
         }
         try? context.save()
-        return (byKey.values.filter { !$0.isClosed && $0.shares > 0 }.count, 1, divCount)
+        // 导入之后可能又留下来一条老碎片（同一只被认成两行），再合一次，一次导入就收敛
+        StockDedupe.run(context)
+        let alive = ((try? context.fetch(FetchDescriptor<Stock>())) ?? []).filter { !$0.isClosed && $0.shares > 0 }
+        return (alive.count, 1, divCount)
     }
 
     /// 把解析结果转成确认界面用的行（界面和调试测试共用）
@@ -540,9 +580,53 @@ struct StockImportView: View {
             }
         }
         var out = merged.values.sorted { $0.value(fx: 160) > $1.value(fx: 160) }
-        let byKey = Dictionary(existing.map { ($0.codeKey, $0) }, uniquingKeysWith: { a, _ in a })
+
+        // 同一只占了两行（账户列不同 / 名字被 OCR 折行截断，基金最常见）→ 合成一行，数量和金额相加
+        let identGroups = StockIdentity.clusters(out.map { StockIdentity.key(code: $0.code, name: $0.name) })
+        func identGroup(_ r: RowState) -> (String, [String])? {
+            let k = StockIdentity.key(code: r.code, name: r.name)
+            return identGroups.first { $0.value.contains(k) }.map { ($0.key, $0.value) }
+        }
+        if identGroups.contains(where: { $0.value.count > 1 }) {
+            var combined: [RowState] = []
+            var done = Set<String>()
+            for r in out {
+                guard let (rep, keys) = identGroup(r) else { combined.append(r); continue }
+                let group = out.filter { keys.contains(StockIdentity.key(code: $0.code, name: $0.name)) }
+                guard group.count > 1 else {
+                    if done.insert(rep).inserted { combined.append(r) }
+                    continue
+                }
+                guard done.insert(rep).inserted else { continue }
+                // 基准取市值最大的那条（它的名字和账户通常最完整）
+                var base = group.max { $0.valueJPY < $1.valueJPY } ?? group[0]
+                let others = group.filter { $0.id != base.id }
+                let addShares = others.reduce(0.0) { $0 + $1.shares }
+                let addValue = others.reduce(0.0) { $0 + $1.valueJPY }
+                let addPnl = others.reduce(0.0) { $0 + $1.pnlJPY }
+                let addCostJPY = others.reduce(0.0) { $0 + $1.cost(fx: 160) }
+                let totalShares = base.shares + addShares
+                if totalShares > 0 {
+                    let costJPY = base.cost(fx: 160) + addCostJPY
+                    base.avgCost = costJPY / (totalShares * base.shareScale * (base.currency == "USD" ? 160 : 1))
+                    base.shares = totalShares
+                }
+                base.valueJPY += addValue
+                base.pnlJPY += addPnl
+                // 名字取最长的那个（OCR 折行的碎片名不要盖掉完整名）
+                if let longName = group.map(\.name).max(by: { $0.count < $1.count }) { base.name = longName }
+                // 账户名不丢：两个不同账户就用「特定 + NISA」这样表示
+                let accounts = Set(group.map(\.account).filter { !$0.isEmpty })
+                if accounts.count > 1 { base.account = accounts.sorted().joined(separator: " + ") }
+                combined.append(base)
+            }
+            out = combined
+        }
+        let byKey = Dictionary(existing.map { (StockIdentity.key($0), $0) }, uniquingKeysWith: { a, b in
+            a.updatedAt >= b.updatedAt ? a : b
+        })
         for i in out.indices {
-            guard let old = byKey[out[i].codeKey] else {
+            guard let old = byKey[StockIdentity.key(code: out[i].code, name: out[i].name)] else {
                 out[i].isNew = true
                 out[i].state = .new
                 out[i].include = true

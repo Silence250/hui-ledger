@@ -34,6 +34,12 @@ struct LoanBankResult {
     var remainingPrincipal: Double?
     var installments: [BankInstallment] = []
     var pages: [String] = []
+    // 招行「贷款结清明细」这类：已经全部还完的贷款
+    var closed = false                // 截图显示「已结清」
+    var paidTotal: Double?            // 平台给的「已还贷款」合计（比一期期加总更准）
+    var paidPeriods: Int?             // 平台给的「已还期数」
+    var loanNumber: String = ""       // 贷款编号
+    var closingDate: Date?            // 结清日（页面上的日期）
 
     /// 概要页的信息齐不齐（齐了才能自己算出剩余计划）
     var hasSummary: Bool {
@@ -63,6 +69,8 @@ enum LoanBankParser {
 
     static func parse(lines raw: [String], now: Date = Date()) -> LoanBankResult {
         let lines = raw.map(LoanScreenParser.normalize)
+        // 招行「贷款结清明细」（闪电贷这类）：已经全部还完，页面格式完全不一样，单独认
+        if let closed = parseSettled(lines) { return closed }
         var r = LoanBankResult()
         var lastDateLine: Int? = nil      // 最近一条列表行的下标（本金|利息 行挂在它后面）
 
@@ -157,6 +165,127 @@ enum LoanBankParser {
         return r
     }
 
+    // MARK: - 招行「贷款结清明细」/ 闪电贷这类已还清的贷款
+    //
+    // 概要页：「已结清」「闪电贷」「贷款总额 ¥111,000.00」「年利率 7.2%」「还款期数 120期」
+    //         「您的贷款从2016年12月06日 至2026年12月06日」「累计还本金111,000.00元」
+    // 还款记录页：「已还贷款：¥156,063.28」「已还期数：120期」，下面一期一期：
+    //         年份和金额一行、月-日一行、「本金：653.53 利息：646.74」一行。
+    //         OCR 有时把三块拆成三行、有时并成一行，所以按「出现顺序」攒，遇到新的年份就切下一条。
+
+    static func parseSettled(_ lines: [String]) -> LoanBankResult? {
+        let text = lines.joined(separator: " ")
+        let isSummary = text.contains("贷款总额") || text.contains("贷款结清明细")
+        let isList = text.contains("已还贷款") || lines.contains { $0.contains("本金") && $0.contains("利息") }
+        guard isSummary || isList else { return nil }
+        guard text.contains("已结清") || text.contains("贷款结清明细") || text.contains("闪电贷") else { return nil }
+
+        var r = LoanBankResult()
+        r.closed = true
+        r.pages = [L("贷款结清明细")]
+
+        func amount(_ s: String) -> Double? {
+            guard let m = LoanScreenParser.match(s, #"¥?\s*([\d,]+\.\d{2})"#) else { return nil }
+            return LoanScreenParser.num(m[1])
+        }
+
+        for (i, raw) in lines.enumerated() {
+            let s = raw.trimmingCharacters(in: .whitespaces)
+            let next = i + 1 < lines.count ? lines[i + 1] : ""
+
+            if s.contains("贷款总额") {
+                r.loanAmount = amount(s) ?? amount(next)
+            } else if s.contains("年利率") {
+                if let m = LoanScreenParser.match(s, #"([\d.]+)\s*%"#) { r.rate = Double(m[1]) }
+            } else if s.contains("还款期数") {
+                if let m = LoanScreenParser.match(s, #"(\d{1,4})\s*期"#) { r.termMonths = Int(m[1]) }
+            } else if s.contains("已还期数") {
+                if let m = LoanScreenParser.match(s, #"(\d{1,4})\s*期"#) { r.paidPeriods = Int(m[1]) }
+            } else if s.contains("已还贷款") {
+                r.paidTotal = amount(s) ?? amount(next)
+            } else if s.contains("贷款编号") {
+                if let m = LoanScreenParser.match(s, #"(\d{6,})"#) { r.loanNumber = m[1] }
+            } else if let m = LoanScreenParser.match(s, #"从\s*(20\d{2})年(\d{1,2})月(\d{1,2})日"#) {
+                r.startDate = LoanScreenParser.make(Int(m[1])!, Int(m[2])!, Int(m[3])!)
+            } else if let m = LoanScreenParser.match(s, #"至\s*(20\d{2})年(\d{1,2})月(\d{1,2})日"#) {
+                r.endDate = LoanScreenParser.make(Int(m[1])!, Int(m[2])!, Int(m[3])!)
+            } else if let m = LoanScreenParser.match(s, #"^(20\d{2})-(\d{1,2})-(\d{1,2})$"#) {
+                // 标题下面那行是结清日
+                r.closingDate = r.closingDate ?? LoanScreenParser.make(Int(m[1])!, Int(m[2])!, Int(m[3])!)
+            } else if s == "已结清" {
+                continue
+            } else if r.loanAmount == nil, !s.isEmpty, !s.contains(" "), s.count >= 2,
+                      LoanScreenParser.match(s, #"^[^\d:：%¥.]+$"#) != nil, r.title.isEmpty,
+                      !s.contains("已结清") {
+                // 「闪电贷」这一行就是贷款名称
+                r.title = s
+            }
+        }
+
+        // 一期一期攒（只有带「已还贷款 / 本金」的页面才有）
+        if isList { r.installments = settledInstallments(lines) }
+        if r.loanAmount == nil && r.installments.isEmpty { return nil }
+        return r
+    }
+
+    /// 「2017 ¥1,300.27 / 06-06 / 本金：653.53 利息：646.74」这种三块一期的列表
+    private static func settledInstallments(_ lines: [String]) -> [BankInstallment] {
+        var out: [BankInstallment] = []
+        var year: Int?
+        var monthDay: (Int, Int)?
+        var amount: Double?
+        var pending: Double?          // 还没配上日期的金额（OCR 把它挤到了上一条下面）
+        var principal: Double?
+        var interest: Double?
+
+        func flush() {
+            if let y = year, let (m, d) = monthDay,
+               let date = LoanScreenParser.make(y, m, d) {
+                var x = BankInstallment(date: date, amount: amount, principal: principal, interest: interest, paid: true, index: nil)
+                if x.amount == nil, let p = x.principal, let it = x.interest {
+                    x.amount = ((p + it) * 100).rounded() / 100
+                }
+                out.append(x)
+            }
+            year = nil; monthDay = nil; amount = nil; principal = nil; interest = nil
+        }
+
+        for raw in lines {
+            let s = raw.trimmingCharacters(in: .whitespaces)
+            if let m = LoanScreenParser.match(s, #"本金[：:\s]*([\d,]+\.\d{2})"#) {
+                principal = LoanScreenParser.num(m[1])
+            }
+            if let m = LoanScreenParser.match(s, #"利息[：:\s]*([\d,]+\.\d{2})"#) {
+                interest = LoanScreenParser.num(m[1])
+            }
+            if let m = LoanScreenParser.match(s, #"(?<![\d\-])(20\d{2})(?![\d\-])"#) {
+                if year != nil || monthDay != nil { flush() }
+                year = Int(m[1])
+                if amount == nil, let p = pending { amount = p; pending = nil }
+            }
+            if let m = LoanScreenParser.match(s, #"(?<![\d\-])(\d{1,2})-(\d{1,2})(?![\d\-])"#),
+               let mo = Int(m[1]), let d = Int(m[2]), (1...12).contains(mo), (1...31).contains(d) {
+                if monthDay != nil { flush() }
+                monthDay = (mo, d)
+            }
+            if let m = LoanScreenParser.match(s, #"¥\s*([\d,]+\.\d{2})"#), let v = LoanScreenParser.num(m[1]),
+               !s.contains("已还贷款"), !s.contains("贷款总额"), !s.contains("已结清"), !s.contains("应还") {
+                if monthDay != nil {
+                    // 这一条已经有日期了，金额属于下一条
+                    flush(); pending = v
+                } else if amount == nil && year != nil {
+                    amount = v
+                } else if amount == nil && year == nil {
+                    pending = v
+                } else {
+                    flush(); pending = v
+                }
+            }
+        }
+        flush()
+        return out
+    }
+
     /// 多张截图合起来。列表行按"日期 + 是不是已还"去重，重复的保留信息更全的那条
     static func merge(_ input: [LoanBankResult]) -> LoanBankResult? {
         var out = LoanBankResult()
@@ -181,6 +310,11 @@ enum LoanBankParser {
             out.startDate = r.startDate ?? out.startDate
             out.endDate = r.endDate ?? out.endDate
             out.remainingPrincipal = r.remainingPrincipal ?? out.remainingPrincipal
+            out.closed = out.closed || r.closed
+            out.paidTotal = r.paidTotal ?? out.paidTotal
+            out.paidPeriods = r.paidPeriods ?? out.paidPeriods
+            if !r.loanNumber.isEmpty { out.loanNumber = r.loanNumber }
+            out.closingDate = r.closingDate ?? out.closingDate
             for p in r.pages where !out.pages.contains(p) { out.pages.append(p) }
 
             var seen: [String: Int] = [:]
@@ -205,6 +339,19 @@ enum LoanBankParser {
         if !any { return nil }
         out.installments.sort { $0.date < $1.date }
         fillMissingParts(&out)
+        // 已结清的贷款：没有剩余
+        if out.closed {
+            out.remainingMonths = 0
+            out.remainingPrincipal = 0
+            out.nextDate = nil
+            if out.method == nil {
+                // 每期还的钱都一样（允许几元误差）→ 等额本息
+                let amounts = out.installments.compactMap(\.amount)
+                if let lo = amounts.min(), let hi = amounts.max(), lo > 0, hi - lo <= lo * 0.02 {
+                    out.method = RepayMethod.annuity.rawValue
+                }
+            }
+        }
         return out.isEmpty ? nil : out
     }
 

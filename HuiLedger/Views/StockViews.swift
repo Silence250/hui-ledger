@@ -68,7 +68,9 @@ struct StockHomeView: View {
         }
     }
 
-    private var active: [Stock] { stocks.filter { !$0.isClosed && $0.shares > 0 } }
+    /// 持有中的股票。同一只库里可能还留着几条旧的（账户列不同 / 名字被截断 / 两台机各导过），
+    /// 这里先按「身份」合成一条再算合计和列表，不会再显示成重复的几行
+    private var active: [Stock] { StockDedupe.merged(stocks.filter { !$0.isClosed && $0.shares > 0 }) }
 
     // MARK: 分开币种合计
     // 美股直接用美元显示，日元部分 = 日股 + 基金（不折算）
@@ -111,6 +113,7 @@ struct StockHomeView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 14) {
                     if active.isEmpty && snapshots.isEmpty {
@@ -118,7 +121,7 @@ struct StockHomeView: View {
                     } else {
                         summaryCard
                         chartCard
-                        holdingsCard
+                        holdingsCard.id("holdings")
                         dividendCard
                     }
                 }
@@ -127,6 +130,16 @@ struct StockHomeView: View {
                 .frame(maxWidth: 820)
                 .frame(maxWidth: .infinity)
                 #endif
+            }
+            #if DEBUG
+            .task {
+                // 仅调试版：-scrollHoldings YES 直接滚到持仓列表，方便截图核对有没有重复
+                if UserDefaults.standard.bool(forKey: "scrollHoldings") {
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    withAnimation { proxy.scrollTo("holdings", anchor: .top) }
+                }
+            }
+            #endif
             }
             .background(Color.appBackground)
             .navigationTitle("股票")
@@ -224,6 +237,9 @@ struct StockHomeView: View {
                 if hasUSD {
                     Text("美股按 1 美元 = \(usdRateText) 円 折合 \(Fmt.jpy(usdValueInJPY))")
                         .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.7)
+                    // 円 + 美元折合 = 曲线「总资产」用的那个数，写出来才不会觉得两边对不上
+                    Text(verbatim: L("合计 %@", Fmt.jpy(jpyValue + usdValueInJPY)))
+                        .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
 
@@ -296,14 +312,19 @@ struct StockHomeView: View {
         return all
     }
 
-    /// 曲线要至少这么多天才有意义（两个点就是一条直线，横轴也挤不开）
-    private static let minChartDays = 3
+    /// 曲线要至少这么多天才有意义（只有一个点连不成线）
+    private static let minChartDays = 2
 
     /// 有效天数：不同日期数
     private var chartDays: Int {
         Set(rangeSnapshots.map { StockSnapshot.dayKey($0.date) }).count
     }
     private var hasEnoughData: Bool { chartDays >= Self.minChartDays }
+
+    /// 现在这批持仓的四个数（和顶部「持仓合计」完全同一套算法）
+    private var liveValue: Double { active.reduce(0) { $0 + $1.marketValueJPY } }
+    private var liveProfit: Double { active.reduce(0) { $0 + $1.profitJPY } }
+    private var liveToday: Double { active.reduce(0) { $0 + $1.dayChange } }
 
     private var points: [Point] {
         // 同一天只留一条（万一有重复快照，曲线会出现竖直的跳）
@@ -313,7 +334,7 @@ struct StockHomeView: View {
             if let old = byDay[k], old.updatedAt > s.updatedAt { continue }
             byDay[k] = s
         }
-        return byDay.keys.sorted().compactMap { k in
+        var out = byDay.keys.sorted().compactMap { k -> Point? in
             guard let s = byDay[k] else { return nil }
             let day = Calendar.current.startOfDay(for: s.date)
             switch metric {
@@ -322,6 +343,18 @@ struct StockHomeView: View {
             case .today: return Point(date: day, value: s.dayChangeJPY)
             }
         }
+        // 最后一天就是「现在」：一律用现在的持仓重算，保证曲线末点（和「这段时间」）
+        // 跟顶部「持仓合计」是同一个数（旧快照里有重复行也不影响显示）
+        if let last = out.last {
+            let v: Double
+            switch metric {
+            case .value: v = liveValue
+            case .profit: v = liveProfit
+            case .today: v = liveToday
+            }
+            out[out.count - 1] = Point(date: last.date, value: v)
+        }
+        return out
     }
 
     /// 这段时间里的入金 / 出金
@@ -334,8 +367,22 @@ struct StockHomeView: View {
     private var withdrawals: Double { flows.filter { $0.amountJPY < 0 }.reduce(0) { $0 + $1.amountJPY } }
     /// 扣掉自己加的钱之后的真实涨跌（只看「总资产」有意义）
     private var marketGain: Double {
-        guard let first = rangeSnapshots.first, let last = rangeSnapshots.last else { return 0 }
-        return (last.totalValueJPY - first.totalValueJPY) - deposits - withdrawals
+        guard let first = rangeSnapshots.first else { return 0 }
+        // 末点用现在的持仓（和顶部「持仓合计」一致），不用快照里可能过期/重复的数
+        return (liveValue - first.totalValueJPY) - deposits - withdrawals
+    }
+
+    /// 三个 tab 各自算的是什么
+    private var metricHint: String {
+        switch metric {
+        case .value:
+            return hasUSD ? L("现在这些持仓值多少钱，美股按上面的汇率折成円后加进来；末点就是上面「持仓合计」的合计")
+                           : L("现在这些持仓值多少钱；末点就是上面「持仓合计」")
+        case .profit:
+            return L("这些持仓现在赚了多少（现在市值 − 成本），卖掉的、取回的钱都不算在里面")
+        case .today:
+            return L("今天各只涨跌加起来，用券商给的「前日比」")
+        }
     }
 
     private var chartCard: some View {
@@ -346,6 +393,10 @@ struct StockHomeView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+
+            // 这三个数各自怎么来的（用户问过好几次，写在界面上省得猜）
+            Text(metricHint).font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             if !hasEnoughData {
                 // 数据不足就不画：两个点只是一条直线，横轴也标不开
@@ -530,11 +581,27 @@ struct StockHomeView: View {
             ForEach(Array(list.enumerated()), id: \.element.uid) { i, s in
                 NavigationLink { StockDetailView(stock: s) } label: { stockRow(s) }
                     .buttonStyle(.plain)
+                    // 认错的重复记录（比如截图把基金名字截断了）可以自己删掉
+                    #if os(iOS)
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { remove(s) } label: { Label("删除", systemImage: "trash") }
+                    }
+                    #else
+                    .contextMenu {
+                        Button(role: .destructive) { remove(s) } label: { Label("删除这只", systemImage: "trash") }
+                    }
+                    #endif
                 if i < list.count - 1 { Divider().padding(.leading, 16) }
             }
         }
         .background(Color.appCard, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.secondary.opacity(0.12)))
+    }
+
+    /// 删掉一只持仓（删除记录会跟着局域网同步过去，另一台机器也会消失）
+    private func remove(_ s: Stock) {
+        context.delete(s)
+        try? context.save()
     }
 
     private func stockRow(_ s: Stock) -> some View {
@@ -547,7 +614,10 @@ struct StockHomeView: View {
                     else if !s.account.isEmpty { Tag(text: LocalizedStringKey(s.account), color: .gray) }
                 }
                 HStack(spacing: 8) {
-                    Text(s.code.isEmpty ? Fmt.shares(s.shares, market: s.market) : s.code).font(.caption).foregroundStyle(.secondary)
+                    // 基金没有代码，只显示口数（以前这里会变成「22 口 22 口」重复一遍）
+                    if !s.code.isEmpty {
+                        Text(s.code).font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(Fmt.shares(s.shares, market: s.market)).font(.caption).foregroundStyle(.secondary)
                     Text(priceText(s)).font(.caption).foregroundStyle(.secondary)
                 }

@@ -47,6 +47,8 @@ struct LoanDrawDTO: SyncDTO {
     var uid: String, updatedAt: Date
     var date: Date, amountCNY: Double, status: Int, owedCNY: Double, method: String, periodsLeft: Int, loanUID: String?
     var annualRate: Double?, nextDueDate: Date?
+    // 后加的字段（同步时带过去，老版本的记录里没有就当不知道）
+    var termMonths: Int?, paidPeriods: Int?, principalLeftCNY: Double?, interestLeftCNY: Double?
 }
 
 struct LoanDueDTO: SyncDTO {
@@ -194,11 +196,15 @@ extension LoanDraw: SyncModel {
     var dto: LoanDrawDTO {
         .init(uid: uid, updatedAt: updatedAt, date: date, amountCNY: amountCNY, status: status, owedCNY: owedCNY,
               method: method, periodsLeft: periodsLeft, loanUID: loan?.uid,
-              annualRate: annualRate, nextDueDate: nextDueDate)
+              annualRate: annualRate, nextDueDate: nextDueDate,
+              termMonths: termMonths, paidPeriods: paidPeriods,
+              principalLeftCNY: principalLeftCNY, interestLeftCNY: interestLeftCNY)
     }
     func apply(_ d: LoanDrawDTO, env: MergeEnv) {
         date = d.date; amountCNY = d.amountCNY; status = d.status; owedCNY = d.owedCNY; method = d.method; periodsLeft = d.periodsLeft
         annualRate = d.annualRate ?? -1; nextDueDate = d.nextDueDate ?? .distantPast
+        termMonths = d.termMonths ?? 0; paidPeriods = d.paidPeriods ?? 0
+        principalLeftCNY = d.principalLeftCNY ?? -1; interestLeftCNY = d.interestLeftCNY ?? -1
         loan = d.loanUID.flatMap { env.loans[$0] }
         uid = d.uid; updatedAt = d.updatedAt
     }
@@ -458,7 +464,33 @@ enum SyncStore {
         try run(LedgerEntry.self, s.ledger)
 
         // 股票和配当
-        try run(Stock.self, s.stocks ?? [])
+        // 股票按「身份」（代码 / 规范化名字）合并，不按 uid：两台机各导一次同一只股票时
+        // uid 不同，按 uid 认就会互相插一条，越同步越多
+        do {
+            let local = try ctx.fetch(FetchDescriptor<Stock>())
+            var byID = Dictionary(local.map { (StockIdentity.key($0), $0) }, uniquingKeysWith: { a, b in
+                a.updatedAt >= b.updatedAt ? a : b
+            })
+            for r in s.stocks ?? [] {
+                if let d = tombs[r.uid], d >= r.updatedAt { continue }
+                let ident = StockIdentity.key(code: r.code, name: r.name)
+                if let l = byID[ident] {
+                    if r.updatedAt > l.updatedAt {
+                        let keepUID = l.uid
+                        l.apply(r, env: env)
+                        l.uid = keepUID          // uid 不乱漂，免得两台机一直互发
+                        l.codeKey = ident
+                        changed += 1
+                    }
+                } else {
+                    let m = Stock.make(r, env: env)
+                    m.codeKey = ident
+                    ctx.insert(m)
+                    byID[ident] = m
+                    changed += 1
+                }
+            }
+        }
         try run(Dividend.self, s.dividends ?? [])
         try run(RealizedPL.self, s.realizedPLs ?? [])
         try run(CashFlow.self, s.cashFlows ?? [])

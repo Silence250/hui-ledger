@@ -122,6 +122,15 @@ enum StockScreenParser {
             .replacingOccurrences(of: "．", with: ".")
             .replacingOccurrences(of: "−", with: "-")
             .replacingOccurrences(of: "－", with: "-")
+        // 名字里带数字的（「ニッセイNASDAQ100インデックス」）不是金额：残留别的字就放弃
+        let allowedUnit: Set<Character> = ["円", "ド", "ル", "株", "口", "ロ", "万", "千", "億", "%", "‰",
+                                          "¥", "￥", "（", "）", "(", ")", "(", ")", "・", "美"]
+        for ch in t {
+            if ch.isNumber || ch == "," || ch == "." || ch == "-" || ch == "+" || ch == " " || ch == "\u{3000}" { continue }
+            if allowedUnit.contains(ch) { continue }
+            if "USDEUR".contains(Character(ch.uppercased())) { continue }
+            return nil
+        }
         var s = ""
         for ch in t where ch.isNumber || ch == "," || ch == "." || ch == "-" || ch == "+" { s.append(ch) }
         guard !s.isEmpty else { return nil }
@@ -145,7 +154,8 @@ enum StockScreenParser {
 
     /// 「100株」「22口」→ 数量
     static func shareCount(_ text: String) -> Double? {
-        guard text.contains("株") || text.contains("口"), !text.contains("保有数量") else { return nil }
+        // OCR 常把「口」认成「ロ」
+        guard text.contains("株") || text.contains("口") || text.contains("ロ"), !text.contains("保有数量") else { return nil }
         return number(text)?.value
     }
 
@@ -158,6 +168,17 @@ enum StockScreenParser {
 
     /// 「投資信託」那格（OCR 常把「信」认成别的字，所以只看「投資」/「投信」）
     static func isFundType(_ t: String) -> Bool { t.contains("投資") || t == "投信" }
+
+    /// 種別那一格的「国内株式 / 米国株式 / 外国株式 / 投資信託」——电脑版明细表每行开头都有这一格，
+    /// 用它当一行的定位点最稳（比拿「N株」当锚点准，投资信托那一行有 2～3 行文字）。
+    /// 注意：基金名字里也有「外国株式」（ニッセイ 外国株式インデックス…），所以必须是**短**标签才算，
+    /// 否则名字会被当成種別，凭空多出一行「美股」。
+    static func isTypeLabel(_ t: String) -> Bool {
+        let s = t.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{3000}", with: "")
+        guard s.count <= 6 else { return false }
+        return s.contains("国内株式") || s.contains("米国株式") || s.contains("外国株式")
+            || s.contains("株式") || isFundType(s)
+    }
 
     static func hasSign(_ t: String) -> Bool {
         t.contains("+") || t.contains("-") || t.contains("−") || t.contains("－")
@@ -267,6 +288,25 @@ enum StockScreenParser {
         let numericX = size.width * 0.36
 
         var out: [Row] = []
+        // ①-0 电脑版明细表：每行开头都有「国内株式 / 米国株式 / 投資信託」，用它分行最准
+        let typeLabels = items.filter { isTypeLabel($0.text) && $0.x < size.width * 0.12 }
+        if typeLabels.count >= 2 {
+            var rows: [Row] = []
+            for label in typeLabels.sorted(by: { $0.midY < $1.midY }) {
+                let band = items.filter { abs($0.midY - label.midY) <= label.h * 1.15 }
+                // 这一行里的「N株 / N口」= 持有数量
+                let shareItem = band.first { shareCount($0.text) != nil && $0.x > size.width * 0.4 }
+                let n = shareItem.flatMap { shareCount($0.text) } ?? 0
+                let isFundRow = isFundType(label.text)
+                if let row = rowFromBand(band, anchor: label, shares: n,
+                                         fundAnchor: isFundRow && n == 0,
+                                         size: size, typeAnchored: true) {
+                    rows.append(row)
+                }
+            }
+            if !rows.isEmpty { return mergeSameNumbers(dedupe(rows)) }
+        }
+
         // ① 有「N株 / N口」的（电脑版明细表）：以它作锚点，按位置顺序取数字
         var anchors = items.compactMap { it -> (OCRService.Item, Double, Bool)? in
             guard let n = shareCount(it.text) else { return nil }
@@ -356,7 +396,8 @@ enum StockScreenParser {
 
     /// 一行（含上下两条子行）→ 一只持仓
     static func rowFromBand(_ band: [OCRService.Item], anchor: OCRService.Item,
-                            shares: Double, fundAnchor: Bool, size: CGSize) -> Row? {
+                            shares: Double, fundAnchor: Bool, size: CGSize,
+                            typeAnchored: Bool = false) -> Row? {
         // 先按 x 再按 y 排：同一列上下两行（现在值 / 前日比、时价 / 损益）顺序才不会乱
         let sorted = band.sorted { abs($0.x - $1.x) < 8 ? $0.midY < $1.midY : $0.x < $1.x }
         var row = Row()
@@ -364,23 +405,28 @@ enum StockScreenParser {
 
         for it in sorted {
             let t = it.text
-            if t.contains("国内株式") { row.market = "JP" }
-            else if t.contains("米国株式") || t.contains("外国株式") { row.market = "US" }
-            else if isFundType(t) { row.market = "FUND" }
+            // 只有 x 很小、文字很短的「種別」那一格才算市场；基金名字里的「外国株式」不算
+            let isTypeCell = it.x < size.width * 0.12 && isTypeLabel(t)
+            if isTypeCell, t.contains("国内株式") { row.market = "JP" }
+            else if isTypeCell, t.contains("米国株式") || t.contains("外国株式") { row.market = "US" }
+            else if isTypeCell, isFundType(t) { row.market = "FUND" }
             else if t.contains("NISA成長") || t.contains("NISA") { row.account = "NISA成長投資枠" }
             else if t.trimmingCharacters(in: .whitespaces) == "特定" { row.account = "特定" }
         }
 
-        // 代码：锚点左边、像代码的那一个
-        for it in sorted where it.maxX <= anchor.x + 8 {
+        // 代码：锚点左边、像代码的那一个（用種別当锚点时，代码在「銘柄」那一格里）
+        let codeLimit = typeAnchored ? size.width * 0.34 : anchor.x + 8
+        for it in sorted where it.maxX <= codeLimit {
             if isCode(it.text) { row.code = it.text.trimmingCharacters(in: .whitespaces); break }
         }
 
         // 名字：代码右边到数量列之间的文字
         var nameParts: [OCRService.Item] = []
-        let codeItem = sorted.first { isCode($0.text) && $0.maxX <= anchor.x + 8 }
-        let nameRight = codeItem?.maxX ?? (fundAnchor ? anchor.maxX : anchor.x - 4)
-        let nameLimit = fundAnchor ? anchor.maxX + size.width * 0.40 : anchor.x - 4
+        let codeItem = sorted.first { isCode($0.text) && $0.maxX <= codeLimit }
+        // 用種別那一格当锚点时，名字列就是「銘柄」那一段（左边的固定宽度），不能按锚点算
+        let nameColLimit = size.width * 0.34
+        let nameRight = typeAnchored ? (codeItem?.maxX ?? 0) : (codeItem?.maxX ?? (fundAnchor ? anchor.maxX : anchor.x - 4))
+        let nameLimit = typeAnchored ? nameColLimit : (fundAnchor ? anchor.maxX + size.width * 0.40 : anchor.x - 4)
         for it in sorted {
             let t = it.text.trimmingCharacters(in: .whitespaces)
             guard !t.isEmpty, !isCode(t) else { continue }
@@ -397,6 +443,23 @@ enum StockScreenParser {
         nameParts.sort { abs($0.midY - $1.midY) < $0.h * 0.6 ? $0.x < $1.x : $0.midY < $1.midY }
         row.name = nameParts.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined()
         if fundAnchor, row.name.isEmpty { row.name = fundName(anchor.text) }
+        // 投资信托：名字在左边那一格，常常折成 2～3 行（「ニッセイ 外国株式インデックスファ」+「ンドく購入・換金手数料なし＞」），
+        // 所以不能只看锚点右边，要把名字列在行带里的所有行按顺序拼起来
+        if row.market == "FUND" {
+            let leftLimit = typeAnchored ? nameColLimit : anchor.x - 4
+            let nameCol = band.filter { it in
+                let t = it.text.trimmingCharacters(in: .whitespaces)
+                guard !t.isEmpty, it.x < leftLimit, number(t) == nil, !isCode(t) else { return false }
+                if isFundType(t) { return false }
+                if ["特定", "国内株式", "米国株式", "外国株式"].contains(t) { return false }
+                if t.contains("NISA") || t.contains("投資枠") || t.contains("口座") { return false }
+                if shareCount(t) != nil { return false }
+                return t.count >= 2
+            }
+            .sorted { $0.midY < $1.midY }
+            let joined = nameCol.map { $0.text.trimmingCharacters(in: .whitespaces) }.joined()
+            if joined.count > row.name.count { row.name = joined }
+        }
         // 投资信托：名字那一格很长，找不到就整段拿过来
         if row.name.isEmpty || row.name == row.code, row.market == "FUND" {
             let cands = band.filter {
@@ -409,7 +472,8 @@ enum StockScreenParser {
 
         // 数字：锚点往右，按位置顺序
         var vals: [(v: Double, currency: String, text: String)] = []
-        for it in sorted where it.x >= anchor.x - 8 || fundAnchor {
+        let numberFrom = typeAnchored ? nameColLimit : anchor.x - 8
+        for it in sorted where it.x >= numberFrom || fundAnchor {
             guard let n = number(it.text) else { continue }
             if shareCount(it.text) != nil { continue }
             if it.text.contains("最低") || it.text.contains("手数料") { continue }
@@ -460,6 +524,27 @@ enum StockScreenParser {
             break
         }
         return s.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// 同一行被认了两遍（種別那一格被拆成两段、基金名字折行）→ 按「数量 + 单价 + 市值」合成一条，名字取最长的
+    static func mergeSameNumbers(_ rows: [Row]) -> [Row] {
+        var out: [Row] = []
+        for r in rows {
+            if let i = out.firstIndex(where: {
+                abs($0.shares - r.shares) < 0.0001 && abs($0.price - r.price) < 0.0001
+                    && abs($0.valueJPY - r.valueJPY) < 0.5 && $0.market == r.market
+            }) {
+                if r.name.count > out[i].name.count { out[i].name = r.name }
+                if out[i].pnlJPY == 0, r.pnlJPY != 0 { out[i].pnlJPY = r.pnlJPY }
+                if out[i].avgCost == 0, r.avgCost != 0 { out[i].avgCost = r.avgCost }
+                if out[i].account.isEmpty, !r.account.isEmpty { out[i].account = r.account }
+                if out[i].dayChangeNative == 0, r.dayChangeNative != 0 { out[i].dayChangeNative = r.dayChangeNative }
+                if out[i].prevPrice <= 0, r.prevPrice > 0 { out[i].prevPrice = r.prevPrice }
+            } else {
+                out.append(r)
+            }
+        }
+        return out
     }
 
     static func dedupe(_ rows: [Row]) -> [Row] {
