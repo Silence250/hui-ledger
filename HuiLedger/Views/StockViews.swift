@@ -569,13 +569,20 @@ struct StockHomeView: View {
     private var holdingsCard: some View {
         let list = active.sorted { $0.marketValueJPY > $1.marketValueJPY }
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("持仓").font(.headline)
                 Spacer()
-                NavigationLink { DividendListView() } label: {
-                    Text("配当金").font(.callout)
+                // 这些持仓现在值多少钱（和顶部「持仓合计」是同一个数；配当金清单从下面的配当金卡片进）
+                Text("持仓市值").font(.caption).foregroundStyle(.secondary)
+                if showJpy {
+                    Text(Fmt.jpy(jpyValue)).font(.callout.weight(.medium)).monospacedDigit()
+                }
+                if hasUSD {
+                    if showJpy { Text(verbatim: "+").font(.callout).foregroundStyle(.secondary) }
+                    Text(Fmt.usd(usdValue)).font(.callout.weight(.medium)).monospacedDigit()
                 }
             }
+            .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
 
             ForEach(Array(list.enumerated()), id: \.element.uid) { i, s in

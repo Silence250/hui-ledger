@@ -8385,6 +8385,28 @@
         }
       }
     },
+    "持仓市值": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持仓市值"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有時価"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holdings value"
+          }
+        }
+      }
+    },
     "持仓总额": {
       "localizations": {
         "zh-Hans": {

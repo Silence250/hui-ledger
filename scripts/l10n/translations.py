@@ -554,6 +554,8 @@ T.update({
     "算法和银行一样：先算月供，再用「剩余本金 × 月利率」拆出每期利息。你已经截图的那几期如果和这里对不上，会以银行的为准。": ("計算方法は銀行と同じ：まず毎月の返済額を出し、「残り元本×月利」で各回の利息を分けます。スクショ済みの回と合わない場合は銀行の額を優先します。", "Same maths as the bank: work out the monthly payment, then split each instalment with remaining principal × monthly rate. Where your screenshots disagree, the bank's numbers win."),
     "注意：贷款金额 − 剩余本金 = %@，但已还记录里的本金加总是 %@，可能还有还款记录没截全。": ("注意：借入金額−残り元本＝%@ ですが、返済済み記録の元本合計は %@ です。返済記録が撮り切れていない可能性があります。", "Note: loan amount − remaining principal = %@, but the principal in the paid records adds up to %@. Some repayment records may be missing."),
     "支持：借款记录、还款记录、提前还清 / 提前还款（每笔还欠多少）、查账还款、还款计划，以及房贷这类贷款的概要页 + 剩余/历史还款记录；借呗的「借款记录 / 还款记录」列表、「借款详情」、「还款计划」也认；中银 E 贷的「用款记录 / 用款明细 / 还款记录 / 还款计划」也认。列表很长就分几屏截，重叠的部分会自动合并；同一张截图以后再导入也不会重复。识别在本机完成，截图不会上传。": ("対応：借入履歴、返済履歴、早期完済／繰上返済、返済予定、住宅ローンなどの概要ページ＋残り／過去の返済記録、借呗の「借入記録／返済記録」一覧・「借入詳細」・「返済計画」、中銀E貸の「用款記録／用款明細／返済記録／返済計画」も認識します。長いリストは数画面に分けて撮れば、重複部分は自動でまとめます。同じスクショを後で取り込み直しても重複しません。認識は端末内で行い、スクショは送信しません。", "Supports borrowing history, repayments, early payoff screens, repayment plans, mortgage-style summary screens plus remaining/past instalments, 借呗's borrowing/repayment lists, loan details and schedules, and Bank of China E-Loan's draw list, draw details, repayment history and schedule. Long lists can be captured over several screenshots — overlaps are merged and re-importing the same screenshot never duplicates anything. Recognition runs on-device; screenshots are never uploaded."),
+    # ---- 持仓卡片右上角的「持仓市值」
+    "持仓市值": ("保有時価", "Holdings value"),
     # ---- 中银 E 贷（中国银行）截图
     "中银 E 贷": ("中銀E貸", "BOC E-Loan"),
     "用款记录": ("用款記録", "Draw list"),
