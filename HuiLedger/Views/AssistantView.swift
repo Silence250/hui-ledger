@@ -270,12 +270,6 @@ private struct MarketCard: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .overlay(alignment: .leading) {
-            // 选中的那一项左边加一条竖线，一眼能看出走势图画的是谁
-            if selected {
-                RoundedRectangle(cornerRadius: 1).fill(Color.accentColor).frame(width: 3).padding(.vertical, 4)
-            }
-        }
     }
 
     private var domain: ClosedRange<Double> {

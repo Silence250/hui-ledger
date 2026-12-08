@@ -221,7 +221,7 @@ struct LoanImportView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(L("借 %@", Fmt.cny(d.amount))).font(.headline)
-                        Tag(text: LocalizedStringKey(RepayMethod(rawValue: d.method)?.title ?? "-"), color: .blue)
+                        Tag(text: LocalizedStringKey(RepayMethod.init(rawValue: d.method)?.title ?? "-"), color: .blue)
                         Spacer()
                         Text(L("还欠本金 %@", Fmt.cny(d.principalLeft))).monospacedDigit().foregroundStyle(.secondary)
                     }
@@ -254,7 +254,7 @@ struct LoanImportView: View {
         for (i, d) in c.draws.enumerated() {
             var p = ParsedDraw(date: d.drawDate, amount: d.amount)
             p.status = 0
-            p.method = RepayMethod(rawValue: d.method)?.title ?? ""
+            p.method = RepayMethod(rawValue: d.method)?.canonical ?? ""
             p.periodsLeft = d.periodsLeft
             p.termMonths = d.termMonths
             p.paidPeriods = d.paidPeriods
@@ -420,7 +420,7 @@ struct LoanImportView: View {
                     } else {
                         Text(Fmt.fullDay(x.date))
                     }
-                    if !x.p.method.isEmpty { Text(x.p.method) }
+                    if !x.p.method.isEmpty { Text(RepayMethod.display(x.p.method)) }
                     if let n = x.p.periodsLeft { Text(L("还剩 %lld 期", n)) }
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -690,7 +690,7 @@ struct LoanImportView: View {
                 let d = LoanDraw(date: bank.startDate ?? Date(), amountCNY: amount, loan: target)
                 d.uid = uid
                 d.status = bank.closed ? 1 : 0
-                if let m = bank.method { d.method = RepayMethod(rawValue: m)?.title ?? "" }
+                if let m = bank.method { d.method = RepayMethod(rawValue: m)?.canonical ?? "" }
                 context.insert(d)
             }
         }

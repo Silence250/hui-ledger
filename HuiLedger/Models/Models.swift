@@ -81,7 +81,11 @@ import SwiftData
             .reduce(0) { $0 + ($1.principalPart >= 0 ? $1.principalPart : $1.amountCNY) }
     }
     /// 有小笔明细的平台借款（微粒贷、借呗这类）：还剩、利息都按明细逐笔算
-    var usesDrawLedger: Bool { hasDraws && repayMethod == .none }
+    ///
+    /// 只要有明细就按明细算，**不看整笔的还款方式**——以前要求「还款方式=不固定」，
+    /// 用户给某一笔勾了先息后本（整笔方式跟着变成先息后本）之后，明细就失效了，
+    /// 改明细页上的数字、借款总数却一直不动。
+    var usesDrawLedger: Bool { hasDraws }
     /// 还在还的明细，按借款日从前到后
     var activeDraws: [LoanDraw] { (draws ?? []).filter { !$0.isPaidOff }.sorted { $0.date < $1.date } }
     /// 每一笔的还剩拆成：未还本金 + 剩余需支付利息（估算）
@@ -93,14 +97,18 @@ import SwiftData
                 return DrawOwed(draw: d, principal: -1, interest: -1, owed: -1)   // 这笔的还剩不知道
             }
             var i = max(0, d.interestLeft ?? 0)
+            var pCut = 0.0, iCut = 0.0
             if pool > 0 {
-                let cut = min(p, pool); p -= cut; pool -= cut
-                if pool > 0 { let cut2 = min(i, pool); i -= cut2; pool -= cut2 }
+                let cut = min(p, pool); p -= cut; pool -= cut; pCut = cut
+                if pool > 0 { let cut2 = min(i, pool); i -= cut2; pool -= cut2; iCut = cut2 }
             }
             return DrawOwed(draw: d, principal: p.rounded(to: 2), interest: i.rounded(to: 2),
-                            owed: (p + i).rounded(to: 2))
+                            owed: (p + i).rounded(to: 2),
+                            principalCut: pCut.rounded(to: 2), interestCut: iCut.rounded(to: 2))
         }
     }
+    /// 某一笔现在的样子（和列表上显示的一致）
+    func drawOwed(_ d: LoanDraw) -> DrawOwed? { drawOwedRows.first { $0.draw === d } }
     /// 每笔的还剩都算得出来（算不出来就只能用平台给的数字）
     var drawsOwedKnown: Bool { let rows = drawOwedRows; return !rows.isEmpty && rows.allSatisfy { $0.owed >= 0 } }
     var drawsOwedTotal: Double { drawOwedRows.reduce(0) { $0 + max(0, $1.owed) }.rounded(to: 2) }
@@ -297,11 +305,17 @@ import SwiftData
 }
 
 /// 一笔借款明细的还剩：未还本金 + 剩余需支付利息（估算）
+///
+/// `principal` / `interest` 是**扣掉「截图之后又还的钱」以后**的数（列表上显示的就是它），
+/// `principalCut` / `interestCut` 是这次扣掉的量——编辑界面用它把用户输入的数字还原成
+/// 「截图那天的值」再存，否则用户改什么，列表都会再扣一遍，看起来像没改成功。
 struct DrawOwed: Identifiable {
     let draw: LoanDraw
     let principal: Double
     let interest: Double
     let owed: Double
+    var principalCut: Double = 0
+    var interestCut: Double = 0
     var id: String { draw.uid.isEmpty ? String(describing: draw.persistentModelID) : draw.uid }
 }
 
@@ -322,8 +336,8 @@ extension LoanDraw {
         if let t = termTotal { return t }
         return nil
     }
-    var isInterestOnly: Bool { method.contains("先息后本") || method.contains("按月付息") }
-    var isEqualPrincipal: Bool { method.contains("等额本金") }
+    var isInterestOnly: Bool { RepayMethod.from(method) == .interestOnly }
+    var isEqualPrincipal: Bool { RepayMethod.from(method) == .equalPrincipal }
 
     /// 月利率（小数）：这笔没抓到利率时，用「借了多少 + 已还几期 + 现在还欠多少本金」反推
     var monthlyRateEstimate: Double? {
@@ -418,13 +432,32 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
         case .interestOnly: L("先息后本")
         }
     }
-    /// 从截图里的文字认出来
+    /// 存进数据库用的规范写法：**不翻译**，换界面语言也不会变
+    /// （以前存的是界面语言，日文界面下存成「利息先払い」，中文的判断就认不出来了）
+    var canonical: String {
+        switch self {
+        case .none: ""
+        case .annuity: "等额本息"
+        case .equalPrincipal: "等额本金"
+        case .interestOnly: "先息后本"
+        }
+    }
+    /// 从截图里的文字认出来（中 / 日 / 英都认）
     static func from(_ text: String) -> RepayMethod? {
-        if text.contains("等额本息") { return .annuity }
-        if text.contains("等额本金") { return .equalPrincipal }
-        if text.contains("先息后本") || text.contains("按月付息") || text.contains("按月还息")
-            || (text.contains("还息") && text.contains("到期还本")) { return .interestOnly }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        let low = t.lowercased()
+        if t.contains("等额本息") || t.contains("元利均等") || low.contains("annuity") { return .annuity }
+        if t.contains("等额本金") || t.contains("元金均等") { return .equalPrincipal }
+        if t.contains("先息后本") || t.contains("按月付息") || t.contains("按月还息") || t.contains("利息先払")
+            || t.contains("利息のみ") || t.contains("利息毎月") || low.contains("interest-only")
+            || low.contains("interest only") || (t.contains("还息") && t.contains("到期还本")) { return .interestOnly }
         return nil
+    }
+    /// 界面显示用：规范写法翻译成本地语言，认不出来的照原样显示
+    static func display(_ text: String) -> String {
+        guard !text.isEmpty else { return "" }
+        return from(text)?.title ?? text
     }
 }
 

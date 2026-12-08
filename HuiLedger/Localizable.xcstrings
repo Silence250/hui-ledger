@@ -2543,28 +2543,6 @@
         }
       }
     },
-    "以后每个月要还": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "以后每个月要还"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今後の毎月の返済額"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What you'll pay each month"
-          }
-        }
-      }
-    },
     "以后每期（按当前利率算）": {
       "localizations": {
         "zh-Hans": {
@@ -6097,28 +6075,6 @@
         }
       }
     },
-    "和「按借款」里的「接下来每月要还」是同一套数字：有还款计划的按计划，没有的按「每月要还」估算（标「估算」），信用卡按本期账单算。已经还了的标「已还」。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "和「按借款」里的「接下来每月要还」是同一套数字：有还款计划的按计划，没有的按「每月要还」估算（标「估算」），信用卡按本期账单算。已经还了的标「已还」。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「借入別」の「今後の月別返済額」と同じ計算です：返済予定があればその金額、なければ「毎月の返済額」から見積もり（「概算」表示）、カードは今回の請求額で計算します。返済済みには「返済済み」の印が付きます。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Same numbers as “Coming months” on the by-loan page: planned amounts where available, otherwise the monthly estimate (marked “est.”), credit cards by this statement. Already-paid ones are marked."
-          }
-        }
-      }
-    },
     "和库里一样的已经自动取消勾选（标「没变化」），只有新增和改动过的会保存。全部没变化也可以点保存，会记下今天的快照，曲线才连得上。识别错了就点那一行改。": {
       "localizations": {
         "zh-Hans": {
@@ -7435,6 +7391,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already imported"
+          }
+        }
+      }
+    },
+    "已扣掉截图之后又还的 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已扣掉截图之后又还的 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクリーンショット後に返済した %@ を差し引いています"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ repaid after the screenshot has been deducted"
           }
         }
       }
@@ -10911,28 +10889,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show"
-          }
-        }
-      }
-    },
-    "显示更早的月份（还有 %lld 个月）": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示更早的月份（还有 %lld 个月）"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "もっと前の月を表示（あと %lld か月）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show earlier months (%lld more)"
           }
         }
       }
@@ -16825,6 +16781,28 @@
         }
       }
     },
+    "这一年每个月实际还了多少（含本月已经还的）。以后每个月要还多少，看「按借款」里的「接下来每月要还」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一年每个月实际还了多少（含本月已经还的）。以后每个月要还多少，看「按借款」里的「接下来每月要还」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この年に実際に返済した月ごとの金額です（今月すでに返済した分を含む）。今後の毎月の返済額は「借入別」の「今後の月別返済額」を見てください。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you actually repaid each month this year (including what's already repaid this month). For what's still to come, see “Coming months” on the by-loan page."
+          }
+        }
+      }
+    },
     "这一年没有记录": {
       "localizations": {
         "zh-Hans": {
@@ -16865,6 +16843,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "No records this year"
+          }
+        }
+      }
+    },
+    "这一年还没有还款记录": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一年还没有还款记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この年はまだ返済記録がありません"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No repayments recorded this year"
           }
         }
       }
@@ -17525,6 +17525,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "What's left on this entry"
+          }
+        }
+      }
+    },
+    "这里显示的就是借款列表上的数字：已经从「截图时的还剩」里扣掉了截图之后又还的 %@。改这里写的数字，列表上就会显示成一样的。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里显示的就是借款列表上的数字：已经从「截图时的还剩」里扣掉了截图之后又还的 %@。改这里写的数字，列表上就会显示成一样的。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここには借入リストと同じ数字が表示されています。スクリーンショット時点の残額から、その後に返済した %@ を差し引いた金額です。ここで入力した数字がそのままリストに表示されます。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the same number shown in the loan list: %@ repaid after the screenshot has already been deducted from the amount owed at screenshot time. Whatever you type here is what the list will show."
           }
         }
       }

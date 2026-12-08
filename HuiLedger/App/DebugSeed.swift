@@ -848,6 +848,163 @@ enum DebugSeed {
         exit(0)
     }
 
+    /// 仅调试版：-testDrawCut YES
+    /// 复现「编辑了数字，列表上还是旧数字」：列表按「截图后又还的钱」扣减过，编辑界面必须显示同一个数
+    @MainActor static func runDrawCutTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testDrawCut") else { return }
+        func f(_ v: Double?) -> String { String(format: "%.2f", v ?? -999) }
+        let cal = Calendar.current
+        let loan = Loan(name: "CUTTEST-借呗", principalCNY: 0)
+        loan.method = RepayMethod.none.rawValue
+        loan.balanceCNY = 54789
+        loan.balancePrincipal = 51500
+        loan.balanceDate = cal.startOfDay(for: Date().addingTimeInterval(-86400 * 30))
+        context.insert(loan)
+        let d = LoanDraw(date: loan.balanceDate.addingTimeInterval(-86400 * 10), amountCNY: 15000, loan: loan)
+        d.method = RepayMethod.interestOnly.canonical
+        d.annualRate = 16.92
+        d.periodsLeft = 3
+        d.principalLeftCNY = 15000
+        d.interestLeftCNY = -1
+        context.insert(d)
+        // 截图之后还了一笔 814.5 本金
+        let r = Repayment(date: loan.balanceDate.addingTimeInterval(86400 * 5), amountCNY: 814.5, loan: loan)
+        r.principalPart = 814.5
+        context.insert(r)
+
+        func show(_ tag: String) {
+            try? context.save()
+            let row = loan.drawOwed(d)
+            print("CUT \(tag) 列表行：未还本金=\(f(row?.principal)) 利息=\(f(row?.interest)) 还欠=\(f(row?.owed)) 已扣=\(f((row?.principalCut ?? 0) + (row?.interestCut ?? 0)))")
+            print("CUT   库里的值：p=\(f(d.principalLeftCNY)) i=\(f(d.interestLeftCNY)) | 原始 p=\(f(d.principalLeft)) i=\(f(d.interestLeft))")
+        }
+        show("0. 现状（列表扣了 814.5）")
+
+        // 用户打开编辑：显示必须是列表上的 14185.5 / 634.5
+        let row = loan.drawOwed(d)!
+        print("CUT 1. 编辑界面显示：未还本金=\(f(row.principal)) 利息=\(f(row.interest)) 还欠=\(f(row.owed))（期望 14185.50 / 634.50 / 14820.00）")
+
+        // 用户把未还本金改成 15000 → 保存
+        DrawEditWriter.commit(.init(date: d.date, amount: d.amountCNY, paidOff: false, interestOnly: true,
+                                    method: "", rate: 16.92, left: 3, nextDate: d.nextDueDate,
+                                    principalField: 15000, interestField: row.interest,
+                                    principalEdited: true, interestEdited: true),
+                              into: d, loan: loan, context: context)
+        show("2. 改成 15000 保存后")
+        print("CUT   期望列表行 未还本金=15000.00 利息=634.50 还欠=15634.50")
+
+        // 用户把「还欠」改回 14820 → 保存（未还本金应回到 14820-634.5=14185.5）
+        DrawEditWriter.commit(.init(date: d.date, amount: d.amountCNY, paidOff: false, interestOnly: true,
+                                    method: "", rate: 16.92, left: 3, nextDate: d.nextDueDate,
+                                    principalField: 14185.5, interestField: 634.5,
+                                    principalEdited: true, interestEdited: true),
+                              into: d, loan: loan, context: context)
+        show("3. 再改成 还欠 14820 保存后")
+        print("CUT   期望列表行 还欠=14820.00（所见即所得）")
+        exit(0)
+    }
+
+    /// 仅调试版：-testLoanDump YES 把每笔借款和它的明细数字全打出来（核对联动）
+    @MainActor static func runLoanDump(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testLoanDump") else { return }
+        func f(_ v: Double) -> String { String(format: "%.2f", v) }
+        let loans = (try? context.fetch(FetchDescriptor<Loan>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        for l in loans {
+            let draws = l.draws ?? []
+            print("LD [\(l.name)] method=\(l.method) hasDraws=\(draws.count) usesLedger=\(l.usesDrawLedger) known=\(l.drawsOwedKnown) closed=\(l.isClosed)")
+            print("LD   balance=\(f(l.balanceCNY)) balancePrincipal=\(f(l.balancePrincipal)) paid=\(f(l.paidCNY)) 还剩=\(f(l.remainingCNY)) 未还本金=\(f(l.drawsPrincipalTotal)) 利息=\(f(l.drawsInterestTotal))")
+            if !draws.isEmpty {
+                for d in l.activeDraws where abs(d.principalLeftCNY + 1) > 0.005 || abs(d.interestLeftCNY + 1) > 0.005 {
+                    print("LD   !! \(Fmt.fullDay(d.date)) \(f(d.amountCNY)) method=[\(d.method)] 写死 p=\(f(d.principalLeftCNY)) i=\(f(d.interestLeftCNY))")
+                }
+            }
+        }
+        exit(0)
+    }
+
+    /// 仅调试版：-testDrawFix YES
+    /// 复现「导入时写死的数字 + 改成先息后本，编辑保存后界面还是旧数字」，验证修复结果
+    @MainActor static func runDrawFixTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testDrawFix") else { return }
+        func f(_ v: Double?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
+        func show(_ tag: String, _ d: LoanDraw) {
+            print("FIX \(tag) amount=\(f(d.amountCNY)) method=[\(d.method)] intervalOnly=\(d.isInterestOnly) left=\(d.periodsLeft)")
+            print("FIX   stored p=\(f(d.principalLeftCNY)) i=\(f(d.interestLeftCNY)) owedCNY=\(f(d.owedCNY))")
+            print("FIX   → p=\(f(d.principalLeft)) i=\(f(d.interestLeft)) owed=\(f(d.owedTotal))")
+        }
+
+        let loan = Loan(name: "FIXTEST-借呗多笔", principalCNY: 0)
+        loan.method = RepayMethod.none.rawValue
+        loan.annualRate = 18.25
+        loan.monthlyCNY = 2000
+        loan.balancePrincipal = 14000
+        loan.dueDay = 21
+        context.insert(loan)
+        // 模拟导入时写死的「未还本金」和日文界面下存下的还款方式
+        let d = LoanDraw(date: Date(timeIntervalSince1970: 1771_600_000), amountCNY: 15000, loan: loan)
+        d.method = "利息先払い"        // 旧数据：日文界面下存的
+        d.periodsLeft = 3
+        d.principalLeftCNY = 14185.5   // 旧数据：导入时按等额本息写死的
+        d.interestLeftCNY = -1
+        context.insert(d)
+        print("FIX === 0. 复现用户的那条数据（旧死值 + 日文方式）")
+        show("before", d)
+
+        print("FIX === 1. 打开编辑、勾「先息后本」、不动本金 → 保存（不应再保留旧死值）")
+        DrawEditWriter.commit(.init(date: d.date, amount: d.amountCNY, paidOff: false,
+                                    interestOnly: true, method: RepayMethod.display(d.method),
+                                    rate: 18.25, left: 3, nextDate: d.nextDueDate,
+                                    principalField: d.principalLeft ?? 0, interestField: d.interestLeft ?? 0,
+                                    principalEdited: false, interestEdited: false),
+                              into: d, loan: loan, context: context)
+        show("after1", d)
+        print("FIX   期望 p=15000.00（先息后本本金不动），i≈684.37（15000×18.25%%/12×3）")
+
+        print("FIX === 2. 用户把金额改成 16000、没手改本金 → 保存")
+        DrawEditWriter.commit(.init(date: d.date, amount: 16000, paidOff: false,
+                                    interestOnly: true, method: "", rate: 18.25, left: 3, nextDate: d.nextDueDate,
+                                    principalField: 15000, interestField: 684, principalEdited: false, interestEdited: false),
+                              into: d, loan: loan, context: context)
+        show("after2", d)
+        print("FIX   期望 p=16000.00，i≈730.00")
+
+        print("FIX === 3. 用户手改「未还本金 = 14000」→ 保存（手填的要保留）")
+        DrawEditWriter.commit(.init(date: d.date, amount: 16000, paidOff: false,
+                                    interestOnly: true, method: "", rate: 18.25, left: 3, nextDate: d.nextDueDate,
+                                    principalField: 14000, interestField: 640, principalEdited: true, interestEdited: true),
+                              into: d, loan: loan, context: context)
+        show("after3", d)
+        print("FIX   期望 p=14000.00 i=640.00 owed=14640.00")
+
+        print("FIX === 4. 多笔明细的借款：勾先息后本不能把整笔方式改掉（否则按明细算失效）")
+        print("FIX   loan.method=\(loan.method)（期望 \(RepayMethod.interestOnly.rawValue)，只有这一笔明细时可以跟着改）")
+        print("FIX   usesDrawLedger=\(loan.usesDrawLedger)  drawsOwedKnown=\(loan.drawsOwedKnown) 还剩=\(String(format: "%.2f", loan.remainingCNY))（期望 true / true，且还剩跟着明细走）")
+
+        print("FIX === 5. 认得出各语言的还款方式")
+        for t in ["先息后本", "利息先払い", "Interest-only", "等额本息", "元利均等", "等额本金", "按月付息", ""] {
+            print("FIX   [\(t)] → \(RepayMethod.from(t).map { "\($0)" } ?? "认不出")  display=\(RepayMethod.display(t))")
+        }
+        exit(0)
+    }
+
+    /// 仅调试版：-testDrawDump 金额，把所有用款明细的原始字段打出来（排查「编辑了但显示不变」）
+    @MainActor static func runDrawDump(context: ModelContext) {
+        guard let want = UserDefaults.standard.string(forKey: "testDrawDump"), let amt = Double(want) else { return }
+        let draws = (try? context.fetch(FetchDescriptor<LoanDraw>())) ?? []
+        for d in draws where abs(d.amountCNY - amt) < 1 {
+            print("DRAW loan=\(d.loan?.name ?? "-") date=\(Fmt.fullDay(d.date)) amount=\(d.amountCNY) status=\(d.status)")
+            print("DRAW   method=[\(d.method)] rate=\(d.annualRate) term=\(d.termMonths) paid=\(d.paidPeriods) left=\(d.periodsLeft)")
+            print("DRAW   principalLeftCNY=\(d.principalLeftCNY) interestLeftCNY=\(d.interestLeftCNY) owedCNY=\(d.owedCNY) nextDue=\(Fmt.fullDay(d.nextDueDate))")
+            print("DRAW   → principalLeft=\(String(describing: d.principalLeft)) interestLeft=\(String(describing: d.interestLeft)) owedTotal=\(String(describing: d.owedTotal)) monthRate=\(String(describing: d.monthlyRateEstimate))")
+        }
+        if let l = draws.first(where: { abs($0.amountCNY - amt) < 1 })?.loan {
+            print("DRAW loan=[\(l.name)] method=\(l.method) rate=\(l.annualRate) principal=\(l.principalCNY) monthly=\(l.monthlyCNY) dueDay=\(l.dueDay)")
+            print("DRAW   balanceCNY=\(l.balanceCNY) balancePrincipal=\(l.balancePrincipal) remaining=\(l.remainingCNY) usesDrawLedger=\(l.usesDrawLedger) paidAfterBalance=\(l.paidAfterBalance)")
+            for r in l.drawOwedRows { print("DRAW   row \(Fmt.fullDay(r.draw.date)) p=\(r.principal) i=\(r.interest) owed=\(r.owed)") }
+        }
+        exit(0)
+    }
+
     @MainActor static func runCSVTest(context: ModelContext) {        let ud = UserDefaults.standard
         guard let dir = ud.string(forKey: "testCSV") else { return }
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()

@@ -988,6 +988,12 @@ T.update({
     "值": ("値", "Value"),
     "信用卡 %@": ("クレジットカード %@", "Credit card %@"),
     "含信用卡 %@（%lld 张）": ("カード %@（%lld 枚）を含む", "incl. cards %@ (%lld)"),
+    # ── 按月份改为「按年看已还」 ──
+    "这一年每个月实际还了多少（含本月已经还的）。以后每个月要还多少，看「按借款」里的「接下来每月要还」。": ("この年に実際に返済した月ごとの金額です（今月すでに返済した分を含む）。今後の毎月の返済額は「借入別」の「今後の月別返済額」を見てください。", "What you actually repaid each month this year (including what's already repaid this month). For what's still to come, see “Coming months” on the by-loan page."),
+    "这一年还没有还款记录": ("この年はまだ返済記録がありません", "No repayments recorded this year"),
+    "已扣掉截图之后又还的 %@": ("スクリーンショット後に返済した %@ を差し引いています", "%@ repaid after the screenshot has been deducted"),
+    "这里显示的就是借款列表上的数字：已经从「截图时的还剩」里扣掉了截图之后又还的 %@。改这里写的数字，列表上就会显示成一样的。": ("ここには借入リストと同じ数字が表示されています。スクリーンショット時点の残額から、その後に返済した %@ を差し引いた金額です。ここで入力した数字がそのままリストに表示されます。", "This is the same number shown in the loan list: %@ repaid after the screenshot has already been deducted from the amount owed at screenshot time. Whatever you type here is what the list will show."),
+    "三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。不用在这里算：没手动改过的数字，保存时按上面的金额、还款方式和利率重新算一遍，改完借款页的还剩、剩余本金、估算利息和每月计划都会一起跟着变。": ("3つの数字は連動しています。「残り返済額」を変えると差額が未返済元金に反映され、未返済元金や利息を変えると「残り返済額」が変わります。ここで計算する必要はありません。手で変更していない数字は保存時に上の金額・返済方法・金利で再計算され、借入ページの残額・残元金・利息見込み・毎月の予定も一緒に変わります。", "The three numbers move together: editing “still owed” moves the difference into unpaid principal, and editing principal or interest updates “still owed”. You don’t need to work them out here — any number you haven’t edited by hand is recalculated on save from the amount, repayment method and rate above, and the loan page’s remaining, principal, estimated interest and monthly plan all follow."),
     # ── 导出（备份 JSON / 表格 CSV） ──
     "导出": ("エクスポート", "Export"),
     "保存到": ("保存先", "Save to"),
