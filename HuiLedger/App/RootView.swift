@@ -54,6 +54,7 @@ struct RootView: View {
         .appChrome()
         #if DEBUG
         .onAppear {
+            DemoData.runIfRequested(context: context)
             DebugSeed.runIfRequested(context: context)
             DebugSeed.runSyncTestEdit(context: context)
             DebugSeed.runMonthlyTest()
@@ -75,6 +76,7 @@ struct RootView: View {
             DebugSeed.runAxisTest(context: context)
             DebugSeed.runChartDumpTest(context: context)
             DebugSeed.runCSVTest(context: context)
+            DebugSeed.runDataExportTest(context: context)
             DebugSeed.runShotTest(context: context)
             DebugSeed.runDedupeTest(context: context)
             DebugSeed.runStockSyncTest(context: context)

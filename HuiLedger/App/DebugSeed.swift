@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import SwiftData
+import UniformTypeIdentifiers
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -824,8 +825,30 @@ enum DebugSeed {
     }
 
     /// 仅调试版：-testCSV <目录> 解析目录下的券商 CSV，打印结果后按需保存并退出
-    @MainActor static func runCSVTest(context: ModelContext) {
-        let ud = UserDefaults.standard
+    /// 仅调试版：-testDataExport YES 把所有数据导成 CSV 写到 tmp 并打印每类多少行
+    @MainActor static func runDataExportTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testDataExport") else { return }
+        do {
+            let out = try CSVExporter.export(context: context)
+            let path = FileManager.default.temporaryDirectory.appendingPathComponent("export-\(out.name).csv")
+            try out.data.write(to: path)
+            let text = String(decoding: out.data, as: UTF8.self)
+            var counts: [String: Int] = [:]
+            for l in text.split(separator: "\n").dropFirst() {
+                let first = l.split(separator: ",").first.map(String.init) ?? ""
+                counts[first.replacingOccurrences(of: "\"", with: ""), default: 0] += 1
+            }
+            print("EXPORT 文件=\(path.path) 字节=\(out.data.count)")
+            for k in counts.keys.sorted() { print("EXPORT   \(k) \(counts[k]!) 行") }
+            print("EXPORT 头两行:")
+            for l in text.split(separator: "\n").prefix(3) { print("EXPORT | \(l)") }
+        } catch {
+            print("EXPORT 失败 \(error)")
+        }
+        exit(0)
+    }
+
+    @MainActor static func runCSVTest(context: ModelContext) {        let ud = UserDefaults.standard
         guard let dir = ud.string(forKey: "testCSV") else { return }
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()
             .filter { $0.lowercased().hasSuffix(".csv") }

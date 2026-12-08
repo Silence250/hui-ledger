@@ -1245,28 +1245,6 @@
         }
       }
     },
-    "CSV 可以用 Excel / Numbers 打开查看，但不能用来恢复数据。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV 可以用 Excel / Numbers 打开查看，但不能用来恢复数据。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV は Excel や Numbers で見られますが、復元には使えません。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open the CSV in Excel or Numbers. It can't be used to restore data."
-          }
-        }
-      }
-    },
     "CSV 里只有入金日，没有権利確定日；入库后显示为「入金 X」。": {
       "localizations": {
         "zh-Hans": {
@@ -2033,6 +2011,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "CNY"
+          }
+        }
+      }
+    },
+    "人民币 → 日元": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人民币 → 日元"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人民元 → 日本円"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CNY → JPY"
           }
         }
       }
@@ -3247,6 +3247,28 @@
         }
       }
     },
+    "借款 %@；每月还 %@（%@ 号）；剩余 %@ 期；下次调息 %@；%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借款 %@；每月还 %@（%@ 号）；剩余 %@ 期；下次调息 %@；%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借入 %@；毎月 %@（%@日）；残り %@ 回；次回金利見直し %@；%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrowed %@; monthly %@ (day %@); %@ periods left; next rate review %@; %@"
+          }
+        }
+      }
+    },
     "借款与还款": {
       "localizations": {
         "zh-Hans": {
@@ -3875,6 +3897,28 @@
         }
       }
     },
+    "入金出金": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金出金"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金・出金"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deposits/withdrawals"
+          }
+        }
+      }
+    },
     "入金日": {
       "localizations": {
         "zh-Hans": {
@@ -3893,6 +3937,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pay date"
+          }
+        }
+      }
+    },
+    "入金日 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金日 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid on %@"
           }
         }
       }
@@ -4469,28 +4535,6 @@
         }
       }
     },
-    "分享导出的文件": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享导出的文件"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "書き出したファイルを共有"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share exported file"
-          }
-        }
-      }
-    },
     "分期方式": {
       "localizations": {
         "zh-Hans": {
@@ -5019,6 +5063,28 @@
         }
       }
     },
+    "利率": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利率"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金利"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rate"
+          }
+        }
+      }
+    },
     "到手": {
       "localizations": {
         "zh-Hans": {
@@ -5415,6 +5481,28 @@
         }
       }
     },
+    "单价": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单价"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "単価"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price"
+          }
+        }
+      }
+    },
     "卖出": {
       "localizations": {
         "zh-Hans": {
@@ -5499,6 +5587,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "was %@"
+          }
+        }
+      }
+    },
+    "取得金額 %@；受渡日 %@；%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取得金額 %@；受渡日 %@；%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取得金額 %@；受渡日 %@；%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost %@; settlement %@; %@"
           }
         }
       }
@@ -6317,28 +6427,6 @@
         }
       }
     },
-    "备份已保存": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备份已保存"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バックアップを保存しました"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup saved"
-          }
-        }
-      }
-    },
     "备注": {
       "localizations": {
         "zh-Hans": {
@@ -6801,6 +6889,28 @@
         }
       }
     },
+    "导出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エクスポート"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
     "导出失败：%@": {
       "localizations": {
         "zh-Hans": {
@@ -6977,6 +7087,28 @@
         }
       }
     },
+    "已保存到「%@」": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存到「%@」"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」に保存しました"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved to “%@”"
+          }
+        }
+      }
+    },
     "已入金": {
       "localizations": {
         "zh-Hans": {
@@ -7039,6 +7171,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fully repaid (the screenshot shows it settled)"
+          }
+        }
+      }
+    },
+    "已卖出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已卖出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "売却済み"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sold"
+          }
+        }
+      }
+    },
+    "已取消导出": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消导出"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エクスポートをキャンセルしました"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export cancelled"
           }
         }
       }
@@ -7923,6 +8099,28 @@
         }
       }
     },
+    "平均成本 %@；盈亏 %@；前日比 %@；%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均成本 %@；盈亏 %@；前日比 %@；%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平均取得単価 %@；損益 %@；前日比 %@；%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avg cost %@; P/L %@; day change %@; %@"
+          }
+        }
+      }
+    },
     "平均汇率": {
       "localizations": {
         "zh-Hans": {
@@ -8143,6 +8341,28 @@
         }
       }
     },
+    "应还": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应还"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要返済"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due"
+          }
+        }
+      }
+    },
     "底": {
       "localizations": {
         "zh-Hans": {
@@ -8275,6 +8495,28 @@
         }
       }
     },
+    "待还": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待还"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未払い"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpaid"
+          }
+        }
+      }
+    },
     "待还款": {
       "localizations": {
         "zh-Hans": {
@@ -8337,6 +8579,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Due soon"
+          }
+        }
+      }
+    },
+    "快照明细": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快照明细"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スナップショット明細"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snapshot lines"
           }
         }
       }
@@ -8583,6 +8847,28 @@
         }
       }
     },
+    "截图": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截图"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクショ"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot"
+          }
+        }
+      }
+    },
     "截图上看不出日期，默认用今天。": {
       "localizations": {
         "zh-Hans": {
@@ -8715,6 +9001,28 @@
         }
       }
     },
+    "手动": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手入力"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual"
+          }
+        }
+      }
+    },
     "手动加一笔": {
       "localizations": {
         "zh-Hans": {
@@ -8803,6 +9111,28 @@
         }
       }
     },
+    "手续费 %@ 日元；报价汇率 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手续费 %@ 日元；报价汇率 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手数料 %@ 円；表示レート %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fee %@ JPY; quoted rate %@"
+          }
+        }
+      }
+    },
     "找到": {
       "localizations": {
         "zh-Hans": {
@@ -8843,6 +9173,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Devices found"
+          }
+        }
+      }
+    },
+    "把 App 里所有数据导出成一个 CSV：兑换、借款、用款明细、还款计划、还款、信用卡、记账（含每月固定开销）、股票、持仓快照、已实现损益、配当金、入金出金。可以用 Excel / Numbers 打开查看，但不能用来恢复数据——恢复请用上面的「导出完整备份」。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 App 里所有数据导出成一个 CSV：兑换、借款、用款明细、还款计划、还款、信用卡、记账（含每月固定开销）、股票、持仓快照、已实现损益、配当金、入金出金。可以用 Excel / Numbers 打开查看，但不能用来恢复数据——恢复请用上面的「导出完整备份」。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリの全データを1つの CSV に書き出します：両替・借入・借入明細・返済予定・返済・カード・家計簿（毎月の固定費を含む）・株式・保有スナップショット・実現損益・配当金・入出金。Excel / Numbers で開けますが、データの復元には使えません（復元は上の「完全バックアップを書き出す」を使ってください）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exports every piece of data in one CSV: exchanges, loans, draw-downs, repayment schedules, repayments, credit cards, ledger (incl. fixed monthly costs), stocks, holdings snapshots, realised P/L, dividends, deposits/withdrawals. Open it in Excel / Numbers; it can't be used to restore data — use “Export full backup” for that."
           }
         }
       }
@@ -9041,6 +9393,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Holdings value"
+          }
+        }
+      }
+    },
+    "持仓快照": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持仓快照"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保有スナップショット"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Holdings snapshot"
           }
         }
       }
@@ -9441,24 +9815,24 @@
         }
       }
     },
-    "换手机时：在旧设备上导出完整备份（一个 .json 文件，可以存到「文件」、iCloud 云盘或用 AirDrop 传），在新设备上点「从备份恢复」选这个文件即可。恢复是合并，不会删掉新设备上已有的记录。": {
+    "换手机时：在旧设备上导出完整备份（一个 .json 文件，App 里所有数据都在里面），存到「文件」、iCloud 云盘或用 AirDrop 传，在新设备上点「从备份恢复」选这个文件即可。恢复是合并，不会删掉新设备上已有的记录。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "换手机时：在旧设备上导出完整备份（一个 .json 文件，可以存到「文件」、iCloud 云盘或用 AirDrop 传），在新设备上点「从备份恢复」选这个文件即可。恢复是合并，不会删掉新设备上已有的记录。"
+            "value": "换手机时：在旧设备上导出完整备份（一个 .json 文件，App 里所有数据都在里面），存到「文件」、iCloud 云盘或用 AirDrop 传，在新设备上点「从备份恢复」选这个文件即可。恢复是合并，不会删掉新设备上已有的记录。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "機種変更のときは、古いデバイスで完全バックアップ（.json ファイル。「ファイル」や iCloud Drive に保存、AirDrop で送信できます）を書き出し、新しいデバイスで「バックアップから復元」を選んでください。復元はデータを統合するので、新しいデバイスの既存の記録は消えません。"
+            "value": "機種変更のとき：古い端末で完全バックアップを書き出し（.json 1ファイルにアプリの全データが入っています）、「ファイル」や iCloud ドライブに保存するか AirDrop で送り、新しい端末で「バックアップから復元」を選んでそのファイルを指定してください。復元はマージなので、新しい端末の既存データは消えません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When switching phones: export a full backup on the old device (a .json file you can save to Files, iCloud Drive or send via AirDrop), then tap Restore from backup on the new one. Restoring merges data and won't remove records already on the new device."
+            "value": "Switching phones: export a full backup on the old device (one .json file with all of the app's data), save it to Files or iCloud Drive or send it with AirDrop, then tap “Restore from backup” on the new device and pick that file. Restoring merges — nothing already on the new device is deleted."
           }
         }
       }
@@ -10101,6 +10475,28 @@
         }
       }
     },
+    "数量": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数量"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quantity"
+          }
+        }
+      }
+    },
     "数量 / 价格": {
       "localizations": {
         "zh-Hans": {
@@ -10163,6 +10559,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "New lender"
+          }
+        }
+      }
+    },
+    "方向": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区分"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direction"
+          }
+        }
+      }
+    },
+    "无": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "なし"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "n/a"
           }
         }
       }
@@ -10625,6 +11065,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Minimum %@"
+          }
+        }
+      }
+    },
+    "最低还款 %@；已还日期 %@；%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低还款 %@；已还日期 %@；%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最低支払額 %@；支払日 %@；%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum %@; paid on %@; %@"
           }
         }
       }
@@ -11311,6 +11773,72 @@
         }
       }
     },
+    "本金 %@；利息 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本金 %@；利息 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元金 %@；利息 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Principal %@; interest %@"
+          }
+        }
+      }
+    },
+    "本金 %@；利息 %@；%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本金 %@；利息 %@；%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元金 %@；利息 %@；%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Principal %@; interest %@; %@"
+          }
+        }
+      }
+    },
+    "机构/账户": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "机构/账户"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "機関／口座"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Institution/account"
+          }
+        }
+      }
+    },
     "查看": {
       "localizations": {
         "zh-Hans": {
@@ -11813,6 +12341,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Repeat monthly"
+          }
+        }
+      }
+    },
+    "每月固定开销": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月固定开销"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎月の固定費"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixed monthly cost"
           }
         }
       }
@@ -13335,6 +13885,50 @@
         }
       }
     },
+    "盈亏 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盈亏 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "損益 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P/L %@"
+          }
+        }
+      }
+    },
+    "盈亏 %@；当日 %@；%lld 只": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "盈亏 %@；当日 %@；%lld 只"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "損益 %@；当日 %@；%lld 銘柄"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P/L %@; today %@; %lld holdings"
+          }
+        }
+      }
+    },
     "盈亏（円）": {
       "localizations": {
         "zh-Hans": {
@@ -13595,6 +14189,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ before tax"
+          }
+        }
+      }
+    },
+    "税前 %@；外国税 %@；日本税 %@；%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税前 %@；外国税 %@；日本税 %@；%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "税引前 %@；外国税 %@；日本税 %@；%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gross %@; foreign tax %@; Japan tax %@; %@"
           }
         }
       }
@@ -14325,6 +14941,28 @@
         }
       }
     },
+    "自动": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic"
+          }
+        }
+      }
+    },
     "花得最多的一天": {
       "localizations": {
         "zh-Hans": {
@@ -14457,24 +15095,24 @@
         }
       }
     },
-    "表,日期,类型,金额,币种,人民币,日元,汇率,分类/借款,账户,备注": {
+    "表": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "表,日期,类型,金额,币种,人民币,日元,汇率,分类/借款,账户,备注"
+            "value": "表"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "表,日付,種類,金額,通貨,人民元,円,レート,カテゴリ/借入,口座,メモ"
+            "value": "表"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Table,Date,Type,Amount,Currency,CNY,JPY,Rate,Category/Loan,Account,Note"
+            "value": "Table"
           }
         }
       }
@@ -15377,6 +16015,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remaining"
+          }
+        }
+      }
+    },
+    "还剩 %@ 期；下一期 %@；剩余需付利息 %@；平台显示还欠 %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还剩 %@ 期；下一期 %@；剩余需付利息 %@；平台显示还欠 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り %@ 回；次回 %@；残りの支払利息 %@；サイト表示の残高 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ periods left; next %@; interest still to pay %@; platform balance %@"
           }
         }
       }

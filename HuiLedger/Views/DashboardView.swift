@@ -10,6 +10,9 @@ struct DashboardView: View {
     @Query private var realized: [RealizedPL]
     @Query private var dividends: [Dividend]
     @State private var showSettings = false
+    @State private var autoExport = false
+    @State private var export = ExportCenter.shared
+    @Environment(\.modelContext) private var context
 
     @State private var period = 0               // 0 按月，1 按年
     @State private var year = Calendar.current.component(.year, from: Date())
@@ -152,7 +155,44 @@ struct DashboardView: View {
                     Button { showSettings = true } label: { Label("设置", systemImage: "gearshape") }
                 }
             }
-            .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showSettings) { SettingsView(autoExport: $autoExport) }
+            // 导出的保存对话框放在主界面：放 sheet 里在 macOS 上根本弹不出来（点了没反应）
+            .fileExporter(isPresented: $export.isPresented, document: export.doc,
+                          contentType: export.type, defaultFilename: export.name) { result in
+                export.finish(result)
+            }
+            // 导出结果（保存到哪 / 失败原因）用底部小提示显示：设置页这时已经收起来了
+            .overlay(alignment: .bottom) {
+                if let msg = export.message {
+                    Text(msg)
+                        .font(.callout)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.bottom, 70)
+                        .onTapGesture { export.message = nil }
+                        .task(id: msg) {
+                            try? await Task.sleep(nanoseconds: 6_000_000_000)
+                            if export.message == msg { withAnimation { export.message = nil } }
+                        }
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: export.message)
+            #if DEBUG
+            // 仅调试版：-testExportUI 打开设置并自动点一次导出，确认会弹「保存到哪」
+            .task {
+                if UserDefaults.standard.bool(forKey: "testExportDirect") {
+                    UserDefaults.standard.removeObject(forKey: "testExportDirect")
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    export.save(.csv, context: context)
+                }
+                if UserDefaults.standard.bool(forKey: "testExportUI") {
+                    UserDefaults.standard.removeObject(forKey: "testExportUI")
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    showSettings = true
+                    autoExport = true
+                }
+            }
+            #endif
         }
     }
 
