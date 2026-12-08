@@ -27,6 +27,10 @@ struct StockHomeView: View {
     @Query(sort: \Dividend.recordDate, order: .reverse) private var dividends: [Dividend]
     @Query(sort: \CashFlow.date) private var cashFlows: [CashFlow]
 
+    // 联网自动更新到的「1 美元 = 多少日元」（读它顺便让界面在更新后刷新）
+    @AppStorage("usdJpyRate.v1") private var liveUSDJPY = 0.0
+    @AppStorage("usdJpyRateDate.v1") private var liveUSDJPYDate = 0.0
+
     @State private var showImport = false
     @State private var showDivPlan = false
     @State private var showCSV = false
@@ -235,7 +239,7 @@ struct StockHomeView: View {
                 Text(verbatim: L("持仓 %lld 只 · 成本 %@%@", active.count, costNativeText, hasUSD && showJpy ? " + " + Fmt.usd(usdCost) : ""))
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 if hasUSD {
-                    Text("美股按 1 美元 = \(usdRateText) 円 折合 \(Fmt.jpy(usdValueInJPY))")
+                    Text("美股按 1 美元 = \(usdRateText) 円 折合 \(Fmt.jpy(usdValueInJPY))" + usdRateSource)
                         .font(.caption2).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.7)
                     // 円 + 美元折合 = 曲线「总资产」用的那个数，写出来才不会觉得两边对不上
                     Text(verbatim: L("合计 %@", Fmt.jpy(jpyValue + usdValueInJPY)))
@@ -275,8 +279,16 @@ struct StockHomeView: View {
     private var costNativeText: String { showJpy ? Fmt.jpy(jpyCost) : Fmt.usd(usdCost) }
     private var jpyProfitPct: Double { jpyCost > 0 ? jpyProfit / jpyCost : 0 }
     private var usdProfitPct: Double { usdCost > 0 ? usdProfit / usdCost : 0 }
+    /// 「（12月7日自动更新）」/「（还没联网，用上次的数）」这类说明
+    private var usdRateSource: String {
+        guard liveUSDJPY > 0 else { return "" }
+        let d = Date(timeIntervalSince1970: liveUSDJPYDate)
+        return L("（%@ 自动更新）", d.formatted(.dateTime.month().day()))
+    }
+
     /// 美股折算用的汇率（有几种就用加权平均显示一个）
     private var usdRateText: String {
+        if liveUSDJPY > 0 { return liveUSDJPY.formatted(.number.precision(.fractionLength(2))) }
         let rated = usdStocks.filter { $0.fxRate > 0 }
         guard !rated.isEmpty else { return "160" }
         let totalWeight = rated.reduce(0.0) { $0 + $1.marketValueJPY }
@@ -569,20 +581,12 @@ struct StockHomeView: View {
     private var holdingsCard: some View {
         let list = active.sorted { $0.marketValueJPY > $1.marketValueJPY }
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack {
                 Text("持仓").font(.headline)
                 Spacer()
-                // 这些持仓现在值多少钱（和顶部「持仓合计」是同一个数；配当金清单从下面的配当金卡片进）
-                Text("持仓市值").font(.caption).foregroundStyle(.secondary)
-                if showJpy {
-                    Text(Fmt.jpy(jpyValue)).font(.callout.weight(.medium)).monospacedDigit()
-                }
-                if hasUSD {
-                    if showJpy { Text(verbatim: "+").font(.callout).foregroundStyle(.secondary) }
-                    Text(Fmt.usd(usdValue)).font(.callout.weight(.medium)).monospacedDigit()
-                }
+                // 单纯的项目名，不是链接也不是数字（配当金清单从下面的配当金卡片进）
+                Text("持仓市值").font(.callout)
             }
-            .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
 
             ForEach(Array(list.enumerated()), id: \.element.uid) { i, s in

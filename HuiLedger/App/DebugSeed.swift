@@ -320,8 +320,7 @@ enum DebugSeed {
     }
 
     /// 仅调试版：-testCbe <截图目录> 用中银E贷的解析器跑一遍真实截图，打印每笔数字
-    @MainActor static func runCbeTest(context: ModelContext) {
-        let ud = UserDefaults.standard
+    @MainActor static func runCbeTest(context: ModelContext) {        let ud = UserDefaults.standard
         guard let dir = ud.string(forKey: "testCbe") else { return }
         // -cbeLog <文件>：把日志同时写进文件（Mac 上直接运行抓不到 stdout）
         let logFile = ud.string(forKey: "cbeLog")
@@ -427,6 +426,66 @@ enum DebugSeed {
         exit(0)
     }
 
+    /// 仅调试版：-dumpVerdict YES 打印助理页每张卡算出来的建议文字（检查有没有少行）
+    @MainActor static func runVerdictDump() {
+        guard UserDefaults.standard.bool(forKey: "dumpVerdict") else { return }
+        let ids = (UserDefaults.standard.string(forKey: "watchSymbols") ?? "cnyJpy").split(separator: ",").map(String.init)
+        for id in ids {
+            let pts = MarketService.cached(id)
+            let v = MarketVerdict.make(points: pts, lowerIsBetter: true)
+            print("VERDICT \(id) points=\(pts.count) headline=\(v.headline) details=\(v.details.count)")
+            for (i, d) in v.details.enumerated() { print("VERDICT  \(i): \(d)") }
+        }
+        exit(0)
+    }
+
+    /// 仅调试版：-testCard <截图目录> 用信用卡解析器跑一遍真实截图（云闪付 / 支付宝 / 微信），    /// -testCardSave YES 直接存进库里（配合 -openLoans 截图检查）
+    @MainActor static func runCardTest(context: ModelContext) {
+        let ud = UserDefaults.standard
+        guard let dir = ud.string(forKey: "testCard") else { return }
+        let logFile = ud.string(forKey: "cbeLog")
+        func say(_ s: String) {
+            print(s)
+            guard let logFile else { return }
+            let line = s + "\n"
+            if let h = FileHandle(forWritingAtPath: logFile) {
+                h.seekToEndOfFile(); h.write(Data(line.utf8)); h.closeFile()
+            } else {
+                try? line.write(toFile: logFile, atomically: true, encoding: .utf8)
+            }
+        }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).sorted()
+        var all: [CreditCardParser.Card] = []
+        for (n, f) in files.enumerated() where f.hasSuffix(".png") || f.hasSuffix(".jpg") {
+            guard let data = FileManager.default.contents(atPath: dir + "/" + f),
+                  let lines = try? OCRService.recognizeLines(imageData: data, languages: OCRService.chinese) else { continue }
+            if ud.bool(forKey: "testCardLines") {
+                say("CARD lines \(f):")
+                for l in lines { say("   |" + l) }
+            }
+            let cards = CreditCardParser.parse(lines: lines, page: n)
+            for c in cards { say("CARD \(f) → \(c.title) 应还=\(String(format: "%.2f", c.amountCNY)) 到期=\(c.dueDate.map { Fmt.fullDay($0) } ?? "-") 最低=\(String(format: "%.2f", c.minimumCNY))") }
+            all += cards
+        }
+        let merged = CreditCardParser.merge(all)
+        say("CARD files=\(files.count) 认到 \(all.count) 张（去重后 \(merged.count) 张）")
+        for c in merged {
+            say(String(format: "CARD 卡 %@ 应还=%.2f 到期=%@ 最低=%@", c.title, c.amountCNY,
+                         c.dueDate.map { Fmt.fullDay($0) } ?? "-",
+                         c.minimumCNY >= 0 ? String(format: "%.2f", c.minimumCNY) : "-"))
+        }
+        if ud.bool(forKey: "testCardSave") {
+            let saved = CreditCardImportView.commit(context: context, cards: merged.filter(\.isUsable))
+            say("CARD saved 新增 \(saved.0) 张、更新 \(saved.1) 张")
+            let now = (try? context.fetch(FetchDescriptor<CreditCard>())) ?? []
+            for c in now.sorted(by: { $0.dueDate < $1.dueDate }) {
+                say(String(format: "CARD saved %@ 应还=%.2f 到期=%@ 还剩%d天", c.title, c.amountCNY, Fmt.fullDay(c.dueDate), c.daysLeft))
+            }
+            if ud.bool(forKey: "testCardStay") { return }
+        }
+        exit(0)
+    }
+
     /// 仅调试版：-testLoanLink YES 验证「改一笔 → 全 App 跟着变」
     /// 用单独的空数据库跑：-debugStore lnk -testLoanLink YES
     @MainActor static func runLoanLinkTest(context: ModelContext) {
@@ -463,6 +522,42 @@ enum DebugSeed {
         exit(0)
     }
 
+    /// 仅调试版：-testMonthlyPlan YES 造几种「没有逐期计划」的借款/信用卡，确认每月要还都会自动包含
+    @MainActor static func runMonthlyPlanTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testMonthlyPlan") else { return }
+        // 1) 只有「每月 28 号还 3,000」、没有任何还款计划的（模拟以后新加的固定每月还款）
+        let a = Loan(name: "测试-固定每月", principalCNY: 12000)
+        a.monthlyCNY = 3000; a.dueDay = 28; a.uid = UUID().uuidString
+        context.insert(a)
+        // 2) 只有剩余本金 + 利率，连「每月还多少」都没填
+        let b = Loan(name: "测试-只有利率", principalCNY: 60000)
+        b.annualRate = 12; b.dueDay = 10; b.remainingMonths = 20; b.method = RepayMethod.annuity.rawValue
+        b.balancePrincipal = 60000; b.balanceCNY = 60000; b.balanceDate = Date()
+        b.uid = UUID().uuidString
+        context.insert(b)
+        // 3) 先息后本、只有利率
+        let c = Loan(name: "测试-先息后本", principalCNY: 100000)
+        c.annualRate = 6; c.dueDay = 15; c.method = RepayMethod.interestOnly.rawValue
+        c.balancePrincipal = 100000; c.balanceCNY = 101000; c.balanceDate = Date()
+        c.uid = UUID().uuidString
+        context.insert(c)
+        // 4) 信用卡
+        let card = CreditCard(bank: "测试银行", last4: "9999", amountCNY: 1234.56)
+        card.dueDate = Calendar.current.date(byAdding: .day, value: 10, to: Date()) ?? Date()
+        context.insert(card)
+        try? context.save()
+        let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+        let cards = (try? context.fetch(FetchDescriptor<CreditCard>())) ?? []
+        for l in loans where l.name.hasPrefix("测试-") {
+            print("PLAN \(l.name) 每月估算=\(l.monthlyEstimateCNY) 日=\(l.dueDay) 还剩=\(l.remainingCNY)")
+        }
+        for m in UpcomingMonthsSection.plan(loans, cards: cards) {
+            print("PLAN 月份 \(Fmt.month(m.month)) 合计=\(m.total)")
+            for it in m.items { print("PLAN   - \(it.name) \(Fmt.day(it.date)) \(it.amount)\(it.estimated ? " 估算" : "")\(it.isCard ? " 卡" : "")") }
+        }
+        exit(0)
+    }
+
     /// 仅调试版：-testLoanSummary YES 打印每笔借款的汇总数字（截图看不到时用文字核对）
     @MainActor static func runLoanSummary(context: ModelContext) {
         guard UserDefaults.standard.bool(forKey: "testLoanSummary") else { return }
@@ -473,6 +568,7 @@ enum DebugSeed {
             let monthDues = (l.dues ?? []).filter { Calendar.current.isDate($0.date, equalTo: Date(), toGranularity: .month) }
             print("SUMMARY \(l.name) 借入=\(l.borrowedCNY) 已还=\(l.paidCNY) 还剩=\(l.remainingCNY) 剩余本金=\(String(describing: l.principalLeftNow)) 本期息=\(String(describing: l.currentPeriodInterest)) 累计息=\(String(describing: l.cumulativeInterest))")
             print("SUMMARY \(l.name) 在还\(active.count)笔 已清\(closed.count)笔 本月计划=\(monthDues.reduce(0) { $0 + $1.amountCNY }) 每月=\(l.monthlyCNY) 日=\(l.dueDay) method=\(l.method) 下次=\(String(describing: l.nextDueDate())) 下次金额=\(l.dueAmount())")
+            print("SUMMARY \(l.name) 计划\(l.dues?.count ?? 0)条 未来\(l.upcomingDues().count)条 剩期=\(l.remainingMonths) 已还期=\(String(describing: l.paidPeriods)) 关闭=\(l.isClosed) 每月估算=\(l.monthlyEstimateCNY)")
             for d in active.prefix(6) {
                 print("SUMMARY   \(l.name) 在还 \(Fmt.fullDay(d.date)) 借\(d.amountCNY) 总期=\(d.termMonths) 已还期=\(d.paidPeriods) 剩期=\(d.periodsLeft) 方式=\(d.method) 率=\(d.annualRate) 剩本金=\(d.principalLeftCNY) 还欠=\(d.owedCNY)")
             }
@@ -493,7 +589,21 @@ enum DebugSeed {
         }
         for m in UpcomingMonthsSection.plan(loans) {
             print("SUMMARY 接下来 \(Fmt.month(m.month)) 合计=\(m.total)")
-            for it in m.items { print("SUMMARY   - \(it.name) \(Fmt.day(it.date)) \(it.amount)\(it.paidOff ? " 已还清" : "")") }
+            for it in m.items { print("SUMMARY   - \(it.name) \(Fmt.day(it.date)) \(it.amount)\(it.paidOff ? " 已还清" : "")\(it.isCard ? " 卡" : "")\(it.estimated ? " 估算" : "")\(it.paid ? " 已还" : "")") }
+        }
+        // 「按月份」页的数据准备耗时（Mac 上切换卡顿的话这里是线索）
+        let t0 = Date()
+        let cardList = (try? context.fetch(FetchDescriptor<CreditCard>())) ?? []
+        let plan = UpcomingMonthsSection.plan(loans, cards: cardList)
+        let blocks = RepaymentsByMonthPage.historyBlocks(reps)
+        print("PERF 按月份预计算 \(String(format: "%.1f", Date().timeIntervalSince(t0) * 1000)) ms 计划月=\(plan.count) 历史月=\(blocks.count) 记录=\(reps.count)")
+        for b in blocks.prefix(4) {
+            print("MONTH \(Fmt.month(b.month)) 合计=\(b.total) 笔=\(b.count) 组=\(b.groups.count)")
+            for g in b.groups.prefix(4) { print("MONTH   - \(g.items.first?.loan?.name ?? "-") \(Fmt.day(g.items[0].date)) \(g.total)×\(g.items.count)") }
+        }
+        for m in plan.prefix(2) {
+            print("MONTH 计划 \(Fmt.month(m.month)) 合计=\(m.total)")
+            for it in m.items { print("MONTH   - \(it.name) \(Fmt.day(it.date)) \(it.amount)\(it.paid ? " 已还" : "")\(it.estimated ? " 估算" : "")") }
         }
         exit(0)
     }

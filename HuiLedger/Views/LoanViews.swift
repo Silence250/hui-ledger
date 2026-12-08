@@ -6,11 +6,19 @@ struct LoanHomeView: View {
     @State private var mode = 0
     @State private var adding = false
     @State private var importing = false
+    @State private var addingCard = false
+    @State private var importingCard = false
 
     var body: some View {
             Group {
                 if mode == 0 { LoansPage() } else { RepaymentsByMonthPage() }
             }
+            #if DEBUG
+            // 仅调试版：-loanMode 1 启动后直接看「按月份」（截图 / 卡顿检查用）
+            .task {
+                if UserDefaults.standard.integer(forKey: "loanMode") == 1 { mode = 1 }
+            }
+            #endif
             .navigationTitle("借款与还款")
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -21,11 +29,23 @@ struct LoanHomeView: View {
                     .pickerStyle(.segmented)
                     .fixedSize()
                 }
-                ToolbarItem { Button { importing = true } label: { Label("导入借款截图", systemImage: "text.viewfinder") } }
-                ToolbarItem { Button { adding = true } label: { Label("添加借款", systemImage: "plus") } }
+                ToolbarItem {
+                    Menu {
+                        Button { adding = true } label: { Label("添加借款", systemImage: "plus") }
+                        Button { addingCard = true } label: { Label("添加信用卡", systemImage: "creditcard") }
+                    } label: { Label("添加", systemImage: "plus") }
+                }
+                ToolbarItem {
+                    Menu {
+                        Button { importing = true } label: { Label("导入借款截图", systemImage: "text.viewfinder") }
+                        Button { importingCard = true } label: { Label("导入信用卡账单截图", systemImage: "creditcard.viewfinder") }
+                    } label: { Label("导入", systemImage: "text.viewfinder") }
+                }
             }
             .sheet(isPresented: $adding) { LoanEditView(loan: nil) }
             .sheet(isPresented: $importing) { LoanImportView() }
+            .sheet(isPresented: $addingCard) { CreditCardEditView(card: nil) }
+            .sheet(isPresented: $importingCard) { CreditCardImportView() }
             #if DEBUG
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "demoAddLoan") { adding = true }
@@ -39,42 +59,59 @@ struct LoanHomeView: View {
 private struct LoansPage: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Loan.createdAt) private var loans: [Loan]
+    @Query(sort: \CreditCard.dueDate) private var cards: [CreditCard]
     @State private var quickRepay: Loan?
     @State private var pendingDelete: Loan?
     @State private var debugOpen: Loan?
+    @State private var addingCard = false
+    @State private var importingCard = false
+    @State private var editingCard: CreditCard?
+    @State private var pendingCardDelete: CreditCard?
+    @State private var showPaidCards = false
 
     var body: some View {
         AppList {
             let open = loans.filter { !$0.isClosed }
-            if loans.isEmpty {
+            if loans.isEmpty && cards.isEmpty {
                 ContentUnavailableView("还没有借款", systemImage: "creditcard",
                                        description: Text("点右上角 + 添加，或者用截图按钮导入微粒贷等借款 App 的记录。每笔借款可以设每月还款日，到期前会提醒你"))
             } else {
-                Section {
-                    HStack(alignment: .top) {
-                        StatCell(title: "总共还剩", value: Fmt.cny(open.reduce(0) { $0 + $1.remainingCNY }),
-                                 sub: L("%lld 笔未还清", open.count))
-                        if let next = UpcomingMonthsSection.plan(open, months: 1).first {
-                            StatCell(title: "下一期要还合计", value: Fmt.cny(next.total))
-                        } else {
-                            StatCell(title: "下一期要还合计", value: "-")
+                if !loans.isEmpty {
+                    Section {
+                        HStack(alignment: .top) {
+                            StatCell(title: "总共还剩", value: Fmt.cny(open.reduce(0) { $0 + $1.remainingCNY }),
+                                     sub: L("%lld 笔未还清", open.count))
+                            // 这个月还要还的：借款的下一期 + 信用卡本期应还（到期日在这个月里的）
+                            if let next = UpcomingMonthsSection.plan(open, cards: cards, months: 1).first {
+                                StatCell(title: "下一期要还合计", value: Fmt.cny(next.total),
+                                         sub: cardInNext(next))
+                            } else {
+                                StatCell(title: "下一期要还合计", value: "-")
+                            }
                         }
-                    }
-                    HStack(alignment: .top) {
-                        StatCell(title: "已还", value: Fmt.cny(loans.reduce(0) { $0 + $1.paidCNY }))
-                        let interest = loans.compactMap(\.interestEstimate).reduce(0, +)
-                        if loans.contains(where: { $0.interestEstimate != nil }) {
-                            StatCell(title: "估算利息", value: Fmt.cny(interest))
+                        HStack(alignment: .top) {
+                            StatCell(title: "已还", value: Fmt.cny(loans.reduce(0) { $0 + $1.paidCNY }))
+                            let interest = loans.compactMap(\.interestEstimate).reduce(0, +)
+                            if loans.contains(where: { $0.interestEstimate != nil }) {
+                                StatCell(title: "估算利息", value: Fmt.cny(interest))
+                            }
                         }
                     }
                 }
-                UpcomingMonthsSection(loans: loans)
+                UpcomingMonthsSection(loans: loans, cards: cards)
             }
             if !open.isEmpty {
-                Section("进行中") {
+                Section {
                     ForEach(open) { loan in row(loan) }
+                } header: {
+                    HStack {
+                        Text("借款")
+                        Spacer()
+                        Text(L("%lld 笔", open.count)).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
+            creditCardSection
             let closed = loans.filter(\.isClosed)
             if !closed.isEmpty {
                 Section("已还清") {
@@ -90,6 +127,13 @@ private struct LoansPage: View {
         }
         #endif
         .sheet(item: $quickRepay) { RepaymentEditView(loan: $0, repayment: nil) }
+        .sheet(isPresented: $addingCard) { CreditCardEditView(card: nil) }
+        .sheet(isPresented: $importingCard) { CreditCardImportView() }
+        .sheet(item: $editingCard) { CreditCardEditView(card: $0) }
+        .deleteConfirm(Binding(get: { pendingCardDelete != nil }, set: { if !$0 { pendingCardDelete = nil } }),
+                       title: "删除这张信用卡？") {
+            if let c = pendingCardDelete { context.delete(c) }
+        }
         .deleteConfirm(Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                        title: "删除这笔借款和它的所有还款记录？") {
             if let l = pendingDelete { context.delete(l) }
@@ -109,37 +153,156 @@ private struct LoansPage: View {
                 Button(role: .destructive) { pendingDelete = loan } label: { Label("删除", systemImage: "trash") }
             }
     }
+
+    // MARK: - 信用卡（和借款分开放：信用卡没有利息、没有期数，统计口径也不一样）
+
+    @ViewBuilder private var creditCardSection: some View {
+        let unpaid = cards.filter { !$0.isPaid }.sorted { $0.dueDate < $1.dueDate }
+        let paid = cards.filter(\.isPaid).sorted { $0.dueDate > $1.dueDate }
+        let total = unpaid.reduce(0) { $0 + $1.amountCNY }
+        if !cards.isEmpty {
+            Section {
+                if unpaid.isEmpty {
+                    Text("本期都还清了").font(.callout).foregroundStyle(.secondary)
+                }
+                ForEach(unpaid) { c in cardRow(c) }
+                if !paid.isEmpty {
+                    DisclosureGroup(L("本期已还 %lld 张", paid.count), isExpanded: $showPaidCards) {
+                        ForEach(paid) { c in cardRow(c) }
+                    }
+                }
+            } header: {
+                HStack {
+                    Text("信用卡")
+                    Spacer()
+                    if total > 0 {
+                        Text(L("本期应还 %@", Fmt.cny(total))).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("只记每张卡这一期要还多少；还款明细、分期和消费记录不在这里。点一行可以改金额和到期日。")
+            }
+        } else if !loans.isEmpty {
+            Section {
+                Button { addingCard = true } label: { Label("添加信用卡", systemImage: "creditcard") }
+                Button { importingCard = true } label: { Label("导入信用卡账单截图", systemImage: "text.viewfinder") }
+            } header: {
+                Text("信用卡")
+            } footer: {
+                Text("信用卡账单可以手动加，也可以导入云闪付、支付宝、微信的「信用卡还款」截图。")
+            }
+        }
+    }
+
+    private func cardRow(_ c: CreditCard) -> some View {
+        Button { editingCard = c } label: { CreditCardRow(card: c) }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button { togglePaid(c) } label: {
+                    Label(c.isPaid ? "改成本期未还" : "标记本期已还", systemImage: c.isPaid ? "arrow.uturn.left" : "checkmark.circle")
+                }
+                Button { editingCard = c } label: { Label("修改", systemImage: "pencil") }
+                Button(role: .destructive) { pendingCardDelete = c } label: { Label("删除这张卡", systemImage: "trash") }
+            }
+            .swipeActions(edge: .leading) {
+                Button(c.isPaid ? "改未还" : "已还清") { togglePaid(c) }.tint(.green)
+            }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) { pendingCardDelete = c } label: { Label("删除", systemImage: "trash") }
+            }
+    }
+
+    private func togglePaid(_ c: CreditCard) {
+        c.isPaid.toggle()
+        c.paidDate = c.isPaid ? Date() : .distantPast
+        try? context.save()
+    }
+
+    /// 「下一期要还合计」下面那行小字：这个月里含多少信用卡
+    private func cardInNext(_ m: UpcomingMonthsSection.Month) -> String? {
+        let cardItems = m.items.filter { $0.isCard && !$0.skipTotal }
+        guard !cardItems.isEmpty else { return nil }
+        let sum = cardItems.reduce(0) { $0 + $1.amount }
+        return L("含信用卡 %@（%lld 张）", Fmt.cny(sum), cardItems.count)
+    }
 }
 
-/// 按月份看：每个月一共还了多少，还给了谁
-private struct RepaymentsByMonthPage: View {
+/// 按月份看：以后每个月要还多少、已经还过的每个月还了多少
+///
+/// 数字和「按借款 › 接下来每月要还」共用同一套算法（UpcomingMonthsSection.plan），
+/// 所以同一个月的合计两边完全一致。
+/// 还款记录可能有几百条，这里预计算 + 按月分页（默认最近 12 个月），Mac 上切换不会再卡。
+struct RepaymentsByMonthPage: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Repayment.date, order: .reverse) private var repayments: [Repayment]
+    @Query(sort: \Loan.createdAt) private var loans: [Loan]
+    @Query(sort: \CreditCard.dueDate) private var cards: [CreditCard]
     @State private var editing: Repayment?
     @State private var pendingDelete: Repayment?
+    /// 历史显示最近几个月，点一下多显示 12 个月
+    @State private var shownMonths = 12
 
     var body: some View {
-        AppList {
-            if repayments.isEmpty {
+        let plan = UpcomingMonthsSection.plan(loans, cards: cards)
+        let history = Self.historyBlocks(repayments)
+        let shown = Array(history.prefix(shownMonths))
+        LazyCardList {
+            if plan.isEmpty && repayments.isEmpty {
                 ContentUnavailableView("还没有还款记录", systemImage: "calendar",
                                        description: Text("在「按借款」里选一笔借款，记一笔还款"))
             }
-            let byYear = Dictionary(grouping: repayments) { Calendar.current.component(.year, from: $0.date) }
+
+            // 以后各月：和「按借款」里的「接下来每月要还」是同一套数字
+            if !plan.isEmpty {
+                Section {
+                    ForEach(plan, id: \.month) { m in
+                        DisclosureGroup {
+                            ForEach(Array(m.items.enumerated()), id: \.offset) { _, it in
+                                HStack(spacing: 6) {
+                                    if it.isCard { Image(systemName: "creditcard").font(.caption).foregroundStyle(.secondary) }
+                                    Text(it.name)
+                                    Text(Fmt.day(it.date)).foregroundStyle(.secondary)
+                                    if it.paidOff { Tag(text: it.isCard ? "已还" : "已还清", color: .secondary) }
+                                    else if it.paid { Tag(text: "已还", color: .green) }
+                                    if it.estimated { Tag(text: "估算", color: .orange) }
+                                    Spacer()
+                                    Text(Fmt.cny(it.amount)).monospacedDigit()
+                                }
+                                .font(.callout)
+                            }
+                        } label: {
+                            HStack {
+                                Text(Fmt.month(m.month))
+                                Spacer()
+                                Text(Fmt.cny(m.total)).monospacedDigit().bold()
+                            }
+                        }
+                    }
+                } header: {
+                    Text("以后每个月要还")
+                } footer: {
+                    Text("和「按借款」里的「接下来每月要还」是同一套数字：有还款计划的按计划，没有的按「每月要还」估算（标「估算」），信用卡按本期账单算。已经还了的标「已还」。")
+                }
+            }
+
+            // 已经还过的月份（按年分开；年份小计按整年算，不受「只显示最近几个月」影响）
+            let years = Dictionary(grouping: history) { Calendar.current.component(.year, from: $0.month) }
                 .sorted { $0.key > $1.key }
-            ForEach(byYear, id: \.key) { year, yearItems in
+            let shownMonthsSet = Set(shown.map(\.month))
+            ForEach(years.filter { !$0.value.allSatisfy { !shownMonthsSet.contains($0.month) } }, id: \.key) { year, yearBlocks in
+                let shownInYear = yearBlocks.filter { shownMonthsSet.contains($0.month) }
+                // 年份小计按「这一年实际还了多少」算（含本月已还的），和概览页的「还款合计」一致
+                let yearReps = repayments.filter { Calendar.current.component(.year, from: $0.date) == year }
                 Section {
                     HStack(alignment: .top) {
-                        StatCell(title: "\(Fmt.year(year)) 还款合计", value: Fmt.cny(yearItems.reduce(0) { $0 + $1.amountCNY }))
-                        StatCell(title: "笔数", value: "\(yearItems.count)")
+                        StatCell(title: "\(Fmt.year(year)) 已还合计",
+                                 value: Fmt.cny(yearReps.reduce(0) { $0 + $1.amountCNY }))
+                        StatCell(title: "笔数", value: "\(yearReps.count)")
                     }
                 }
-                let byMonth = Dictionary(grouping: yearItems) { Stats.monthStart($0.date) }.sorted { $0.key > $1.key }
-                ForEach(byMonth, id: \.key) { month, items in
-                    // 平台型借款（微粒贷、借呗、闪电贷）每月同一天一笔扣走，明细却可能记成好几条：
-                    // 同一天同一个借款的合成一行，点开看每一笔
-                    let groups = Self.group(items)
+                ForEach(shownInYear, id: \.month) { block in
                     Section {
-                        ForEach(groups) { g in
+                        ForEach(block.groups) { g in
                             if g.items.count > 1 {
                                 DisclosureGroup {
                                     ForEach(g.items) { r in
@@ -163,10 +326,21 @@ private struct RepaymentsByMonthPage: View {
                         }
                     } header: {
                         HStack {
-                            Text(Fmt.month(month))
+                            Text(Fmt.month(block.month))
                             Spacer()
-                            Text("合计 \(Fmt.cny(items.reduce(0) { $0 + $1.amountCNY }))").monospacedDigit()
+                            Text("合计 \(Fmt.cny(block.total))").monospacedDigit()
                         }
+                    }
+                }
+            }
+
+            if history.count > shown.count {
+                Section {
+                    Button {
+                        shownMonths += 12
+                    } label: {
+                        Label(L("显示更早的月份（还有 %lld 个月）", history.count - shown.count),
+                              systemImage: "chevron.down.circle")
                     }
                 }
             }
@@ -179,6 +353,8 @@ private struct RepaymentsByMonthPage: View {
         }
     }
 
+    // MARK: 预计算
+
     /// 同一天、同一个借款的还款合成一组
     struct Group: Identifiable {
         var id: String
@@ -186,19 +362,41 @@ private struct RepaymentsByMonthPage: View {
         var total: Double
     }
 
-    static func group(_ items: [Repayment]) -> [Group] {
+    struct MonthBlock: Identifiable {
+        var id: Date { month }
+        var month: Date
+        var groups: [Group]
+        var total: Double
+        var count: Int
+    }
+
+    /// 今年以前（不含本月）的月份，从近到远。一次遍历算完，不在 body 里反复重算。
+    static func historyBlocks(_ reps: [Repayment], now: Date = Date()) -> [MonthBlock] {
         let cal = Calendar.current
-        var order: [String] = []
-        var map: [String: [Repayment]] = [:]
-        for r in items.sorted(by: { $0.date < $1.date }) {
-            let c = cal.dateComponents([.year, .month, .day], from: r.date)
-            let key = String(format: "%04d-%02d-%02d|%@", c.year!, c.month!, c.day!, r.loan?.uid ?? "-")
-            if map[key] == nil { order.append(key); map[key] = [] }
-            map[key]!.append(r)
+        let thisMonth = Stats.monthStart(now)
+        var order: [Date] = []
+        var byMonth: [Date: [Repayment]] = [:]
+        for r in reps where r.date < thisMonth {
+            let m = Stats.monthStart(r.date)
+            if byMonth[m] == nil { order.append(m); byMonth[m] = [] }
+            byMonth[m]!.append(r)
         }
-        return order.map { k in
-            let list = map[k]!
-            return Group(id: k, items: list, total: list.reduce(0) { $0 + $1.amountCNY })
+        return order.sorted(by: >).map { m in
+            let items = byMonth[m]!
+            var gOrder: [String] = []
+            var gMap: [String: [Repayment]] = [:]
+            for r in items.sorted(by: { $0.date < $1.date }) {
+                let c = cal.dateComponents([.year, .month, .day], from: r.date)
+                let key = String(format: "%04d-%02d-%02d|%@", c.year ?? 0, c.month ?? 0, c.day ?? 0, r.loan?.uid ?? "-")
+                if gMap[key] == nil { gOrder.append(key); gMap[key] = [] }
+                gMap[key]!.append(r)
+            }
+            let groups = gOrder.map { k -> Group in
+                let list = gMap[k]!
+                return Group(id: k, items: list, total: list.reduce(0) { $0 + $1.amountCNY })
+            }
+            return MonthBlock(month: m, groups: groups,
+                              total: items.reduce(0) { $0 + $1.amountCNY }, count: items.count)
         }
     }
 
@@ -218,6 +416,25 @@ private struct RepaymentsByMonthPage: View {
         }
         .opacity(compact ? 0.85 : 1)
         .contentShape(Rectangle())
+    }
+}
+
+/// 长列表用：List 是懒加载的（Form 在 Mac 上一次性建所有行，几百行会卡住）
+private struct LazyCardList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        List { Group { content }.listRowBackground(Color.appCard) }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground)
+        #else
+        List { Group { content }.listRowBackground(Color.appCard) }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Color.appBackground)
+        #endif
     }
 }
 
@@ -828,18 +1045,22 @@ struct LoanDrawEditView: View {
 /// 接下来几个月每月要还多少（所有借款加起来），方便提前换日元
 struct UpcomingMonthsSection: View {
     let loans: [Loan]
+    var cards: [CreditCard] = []
 
     var body: some View {
-        let months = Self.plan(loans)
+        let months = Self.plan(loans, cards: cards)
         if !months.isEmpty {
             Section {
                 ForEach(months, id: \.month) { m in
                     DisclosureGroup {
                         ForEach(Array(m.items.enumerated()), id: \.offset) { _, it in
                             HStack(spacing: 6) {
+                                if it.isCard { Image(systemName: "creditcard").font(.caption).foregroundStyle(.secondary) }
                                 Text(it.name)
                                 Text(Fmt.day(it.date)).foregroundStyle(.secondary)
-                                if it.paidOff { Tag(text: "已还清", color: .secondary) }
+                                if it.paidOff { Tag(text: it.isCard ? "已还" : "已还清", color: .secondary) }
+                                else if it.paid { Tag(text: "已还", color: .green) }
+                                if it.estimated { Tag(text: "估算", color: .orange) }
                                 Spacer()
                                 Text(Fmt.cny(it.amount)).monospacedDigit()
                             }
@@ -856,36 +1077,88 @@ struct UpcomingMonthsSection: View {
             } header: {
                 Text("接下来每月要还")
             } footer: {
-                Text("有还款计划的按计划金额，其他按「每月大约还」估算。已经还清的借款也列出来，后面标着「已还清」。")
+                Text("不管借款、信用卡还是固定每月要还的钱，全都算进来。有还款计划的按计划金额；没有逐期计划的（比如中银E贷）按「每月要还」和还款日估算，前面标「估算」。已经还了的信用卡只列出来、不算在合计里。已经还清的借款也列出来，后面标着「已还清」。")
             }
         }
     }
 
-    struct Item { var name: String; var date: Date; var amount: Double; var paidOff: Bool = false }
+    struct Item { var name: String; var date: Date; var amount: Double; var paidOff: Bool = false; var isCard: Bool = false; var skipTotal: Bool = false; var estimated: Bool = false; var paid: Bool = false; var loanKey: String = "" }
     struct Month { var month: Date; var items: [Item]; var total: Double }
 
-    static func plan(_ loans: [Loan], months count: Int = 6, now: Date = Date()) -> [Month] {
+    static func plan(_ loans: [Loan], cards: [CreditCard] = [], months count: Int = 6, now: Date = Date()) -> [Month] {
         let cal = Calendar.current
         let start = Stats.monthStart(now)
         guard let end = cal.date(byAdding: .month, value: count, to: start) else { return [] }
+        // 已经还过的（借款 uid + 那天的日期），「按月份」页要标「已还」
+        var repaidDays = Set<String>()
+        for l in loans {
+            for r in (l.repayments ?? []) where r.date >= start && r.date <= now {
+                repaidDays.insert(Self.dayKey(r.date, l.uid))
+            }
+        }
         var items: [Item] = []
         for l in loans {
-            // 今天以后的计划
-            let dues = l.upcomingDues(after: now).filter { $0.date < end }
-            for d in dues { items.append(Item(name: l.name, date: d.date, amount: d.amountCNY)) }
-            // 这个月已经还过、计划里又没有的（比如已经还清的闪电贷、本月 2 号已经扣过的微粒贷）：
-            // 用实际的还款记录列出来，标上「已还清」
+            // 今天以后的还款计划
+            let today = cal.startOfDay(for: now)
+            let dues = (l.dues ?? []).filter { $0.date >= today && $0.date < end }
+            for d in dues {
+                items.append(Item(name: l.name, date: d.date, amount: d.amountCNY, paidOff: l.isClosed,
+                                  paid: repaidDays.contains(Self.dayKey(d.date, l.uid)), loanKey: l.uid))
+            }
+            // 计划里没有、但确实还了钱的（已经还清的闪电贷、平台没给计划的月份）：用真实还款记录
             let dueMonths = Set(dues.map { Stats.monthStart($0.date) })
             let reps = (l.repayments ?? []).filter { $0.date >= start && $0.date <= now && $0.date < end }
+            let repMonths = Set(reps.map { Stats.monthStart($0.date) })
             for r in reps where !dueMonths.contains(Stats.monthStart(r.date)) {
-                items.append(Item(name: l.name, date: r.date, amount: r.amountCNY, paidOff: l.isClosed))
+                items.append(Item(name: l.name, date: r.date, amount: r.amountCNY, paidOff: l.isClosed,
+                                  paid: true, loanKey: l.uid))
             }
+            // 兜底（不管哪种借款都走这里）：还没还清、这个月既没有计划也没有还款记录的，
+            // 按「每月还款日 + 每月要还（估算）」补一笔，标「估算」。
+            // 中银E贷这种只有「每月大约还 / 每月 25 号」、没有逐期计划的，或者计划没导全的，都能自动出现在每月要还里。
+            guard !l.isClosed, l.dueDay > 0 else { continue }
+            let monthly = l.monthlyEstimateCNY
+            guard monthly > 0 else { continue }
+            // 计划已经排到还清（未来计划合计 ≥ 还剩）就不用再估了，免得重复
+            let planSum = (l.dues ?? []).filter { $0.date >= cal.startOfDay(for: now) }.reduce(0) { $0 + $1.amountCNY }
+            guard planSum < l.remainingCNY * 0.98 else { continue }
+            let cap = l.remainingMonths > 0 ? l.remainingMonths : count    // 还剩几期就用几期
+            for offset in 0..<count where offset < cap {
+                guard let mStart = cal.date(byAdding: .month, value: offset, to: start) else { break }
+                if dueMonths.contains(mStart) || repMonths.contains(mStart) { continue }
+                guard let day = dueDayDate(monthStart: mStart, day: l.dueDay) else { continue }
+                // 本月还款日已经过了又没有还款记录：数据不全，不瞎猜
+                if offset == 0, day < cal.startOfDay(for: now) { continue }
+                items.append(Item(name: l.name, date: day, amount: monthly, estimated: true))
+            }
+        }
+        // 信用卡：一张卡一个月最多一笔（本期账单），按到期日放进对应的月份。已经还了的仍然列出，但不再算进合计
+        for c in cards where c.amountCNY > 0 {
+            let day = cal.startOfDay(for: c.dueDate)
+            guard day >= start, day < end else { continue }
+            items.append(Item(name: L("信用卡 %@", c.title), date: c.dueDate, amount: c.amountCNY,
+                              paidOff: c.isPaid, isCard: true, skipTotal: c.isPaid))
         }
         let grouped = Dictionary(grouping: items) { Stats.monthStart($0.date) }
         return grouped.keys.sorted().map { m in
             let its = grouped[m]!.sorted { $0.date < $1.date }
-            return Month(month: m, items: its, total: its.reduce(0) { $0 + $1.amount })
+            return Month(month: m, items: its, total: its.filter { !$0.skipTotal }.reduce(0) { $0 + $1.amount })
         }
+    }
+
+    /// 某个月的「几号」：31 号在小月里按月末算
+    static func dueDayDate(monthStart: Date, day: Int) -> Date? {
+        let cal = Calendar.current
+        guard var c = Optional(cal.dateComponents([.year, .month], from: monthStart)) else { return nil }
+        let range = cal.range(of: .day, in: .month, for: monthStart) ?? 1..<29
+        c.day = min(day, range.count)
+        return cal.date(from: c)
+    }
+
+    /// 「某笔借款的某一天」当键用，判断这天是不是已经还过了
+    static func dayKey(_ date: Date, _ uid: String) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%@|%04d-%02d-%02d", uid, c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 }
 

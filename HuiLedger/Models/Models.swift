@@ -197,6 +197,35 @@ import SwiftData
     /// 按计划以后还要付的利息
     var futureInterest: Double { upcomingDues().filter { $0.interestPart >= 0 }.reduce(0) { $0 + $1.interestPart } }
 
+    /// 每月大约要还多少（不管哪种借款都用这个兜底）：
+    /// 1) 有还款计划 → 下一期计划金额
+    /// 2) 平台给的「每月大约还」
+    /// 3) 都没有 → 按剩余本金和利率估：先息后本只还利息，其余按剩余期数平摊
+    var monthlyEstimateCNY: Double {
+        if let d = upcomingDues().first, d.amountCNY > 0 { return d.amountCNY }
+        if monthlyCNY > 0 { return monthlyCNY }
+        guard let left = principalLeftNow, left > 0 else { return 0 }
+        if let months = remainingPeriods, months > 0 {
+            let rate = annualRate > 0 ? annualRate : 0
+            if repayMethod == .interestOnly {
+                return (left * rate / 1200).rounded(to: 2)
+            }
+            // 等额本息 / 等额本金都按「本金 ÷ 期数 + 月息」估，够贴近就够用
+            let principalPart = left / Double(months)
+            let interestPart = left * rate / 1200
+            return (principalPart + interestPart).rounded(to: 2)
+        }
+        if annualRate > 0 { return (left * annualRate / 1200).rounded(to: 2) }
+        return 0
+    }
+
+    /// 还剩几期：平台数字优先，其次数还款计划里未来的期数
+    var remainingPeriods: Int? {
+        if remainingMonths > 0 { return remainingMonths }
+        let n = upcomingDues().count
+        return n > 0 ? n : nil
+    }
+
     /// 还款计划里今天及以后的几期
     func upcomingDues(after now: Date = Date()) -> [LoanDue] {
         let today = Calendar.current.startOfDay(for: now)
@@ -438,6 +467,43 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
     }
 }
 
+/// 一张信用卡的本期账单（不是分期借贷，所以单独一类，不混进借款的统计）
+/// 数据来源：手动添加，或者导入云闪付 / 支付宝 / 微信的「信用卡还款」截图
+@Model final class CreditCard {
+    var bank: String = ""            // 中国银行
+    var last4: String = ""           // 卡号后 4 位（用来认出同一张卡）
+    var amountCNY: Double = 0        // 本期应还
+    var dueDate: Date = Date()       // 本期到期还款日
+    var minimumCNY: Double = -1      // 最低还款额，-1 = 不知道
+    var isPaid: Bool = false         // 本期已经还了
+    var paidDate: Date = Date.distantPast
+    var note: String = ""
+    var source: String = "manual"    // manual / screenshot
+    var createdAt: Date = Date()
+    // 局域网同步用：每条记录一个固定 ID + 最后修改时间（新的覆盖旧的）
+    var uid: String = ""
+    var updatedAt: Date = Date()
+
+    init(bank: String, last4: String = "", amountCNY: Double = 0, dueDate: Date = Date(), note: String = "") {
+        self.bank = bank
+        self.last4 = last4
+        self.amountCNY = amountCNY
+        self.dueDate = dueDate
+        self.note = note
+        self.uid = UUID().uuidString
+    }
+
+    /// 「中国银行 2353」——列表和合并时都用这个当身份
+    var title: String { last4.isEmpty ? bank : L("%@ %@", bank, last4) }
+    /// 同一张卡：银行名和卡号后 4 位都一样
+    var key: String { bank + "#" + last4 }
+    /// 还有几天到期（今天到期 = 0，逾期 < 0）
+    var daysLeft: Int {
+        Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()),
+                                        to: Calendar.current.startOfDay(for: dueDate)).day ?? 0
+    }
+}
+
 /// 日常记账（替代随手记）
 @Model final class LedgerEntry {
     var date: Date = Date()
@@ -501,8 +567,13 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
     }
     var codeKey: String = ""         // 用来认「是同一只股票」，老数据为空时用 code 补
 
-    /// 美元股用的汇率（不知道时先按 150 估，导入时会从截图里学到）
-    var fx: Double { currency == "USD" ? (fxRate > 0 ? fxRate : 160) : 1 }
+    /// 美元股用的汇率：先用联网自动更新到的现价，拿不到才用截图上学到的，再不行按 160 估
+    var fx: Double {
+        guard currency == "USD" else { return 1 }
+        let live = FxRate.usdJpy
+        if live > 0 { return live }
+        return fxRate > 0 ? fxRate : 160
+    }
     /// 投资信托按「每 1 万口」报价：数量和单价都要除以 10000
     var shareScale: Double { market == "FUND" ? 0.0001 : 1 }
     var costJPY: Double { avgCost * shares * shareScale * fx }

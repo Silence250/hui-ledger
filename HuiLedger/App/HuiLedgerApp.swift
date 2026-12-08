@@ -6,7 +6,7 @@ struct HuiLedgerApp: App {
     let container: ModelContainer = {
         let schema = Schema([Exchange.self, Loan.self, Repayment.self, LedgerEntry.self, LoanDraw.self, LoanDue.self, Tombstone.self,
                              Stock.self, StockSnapshot.self, StockSnapshotLine.self, Dividend.self, RealizedPL.self,
-                             CashFlow.self])
+                             CashFlow.self, CreditCard.self])
         // cloudKitDatabase 默认 .automatic：开了 iCloud 能力后会自动同步 iPhone 和 Mac，没开就只存本机
         var config = ModelConfiguration(schema: schema)
         #if DEBUG
@@ -33,6 +33,8 @@ struct HuiLedgerApp: App {
         // 启动时按现在的持仓校对一遍最新快照（旧版本导入留下重复行、同步来的旧快照都会让它偏）
         StockSnapshotRepair.run(container.mainContext)
         SyncService.shared.configure(container: container)
+        // 美股折日元用的「1 美元 = 多少日元」：每次启动联网更新一次（拿不到就继续用上次的）
+        Task { await FxRate.refresh() }
     }
 
     var body: some Scene {

@@ -53,6 +53,9 @@ struct RateAdvice {
     let level: Level
     let headline: String
     let details: [String]
+    /// 只属于人民币/日元的额外提示（Revolut 成本、目标汇率、还款临近、周末）。
+    /// 走势区间 / 百分位 / 一周涨跌这几条助理页每张卡都会自己算，所以单独分开，免得重复显示
+    var extras: [String] = []
 
     /// percentile: 过去 N 天里，比现在"更贵"（数字更大）的天数占比。越高说明现在越划算。
     static func percentile(_ current: Double, in points: [RatePoint]) -> Double {
@@ -87,6 +90,7 @@ struct RateAdvice {
         }
 
         var details: [String] = []
+        var extras: [String] = []
         if let lo = d90.map(\.rate).min(), let hi = d90.map(\.rate).max() {
             details.append(L("近 90 天：最划算 %@，最贵 %@", Fmt.rate(lo), Fmt.rate(hi)))
         }
@@ -107,13 +111,13 @@ struct RateAdvice {
             let est = cur * (1 + (revolutSpreadPct ?? 0) / 100)
             let diff = (est - myAvgRate) / myAvgRate * 100
             let prefix = revolutSpreadPct != nil ? L("估计现在 Revolut 约 %@，", Fmt.rate(est)) : ""
-            details.append(prefix + (diff <= 0
+            extras.append(prefix + (diff <= 0
                 ? L("比你今年的平均兑换汇率 %@ 好 %@%%", Fmt.rate(myAvgRate), String(format: "%.1f", -diff))
                 : L("比你今年的平均兑换汇率 %@ 差 %@%%", Fmt.rate(myAvgRate), String(format: "%.1f", diff))))
         }
 
         if target > 0 {
-            details.append(cur <= target ? L("✅ 已达到你的目标汇率 %@", Fmt.rate(target)) : L("距离目标汇率 %@ 还差 %@", Fmt.rate(target), Fmt.rate(cur - target)))
+            extras.append(cur <= target ? L("✅ 已达到你的目标汇率 %@", Fmt.rate(target)) : L("距离目标汇率 %@ 还差 %@", Fmt.rate(target), Fmt.rate(cur - target)))
         }
 
         // 还款临近
@@ -124,14 +128,14 @@ struct RateAdvice {
             var s = L("7 天内要还款：%@", names)
             if need > 0 { s += L("，约 %@", Fmt.cny(need)) }
             if level == .bad { s += L("。汇率不理想，可以先换够这次要还的，剩下的等汇率好了再换") }
-            details.append(s)
+            extras.append(s)
         }
 
         let weekday = cal.component(.weekday, from: now)
         if weekday == 1 || weekday == 7 {
-            details.append(L("今天是周末：外汇市场休市，Revolut 周末兑换可能会额外加价，能等的话尽量工作日换"))
+            extras.append(L("今天是周末：外汇市场休市，Revolut 周末兑换可能会额外加价，能等的话尽量工作日换"))
         }
 
-        return RateAdvice(current: cur, level: level, headline: headline, details: details)
+        return RateAdvice(current: cur, level: level, headline: headline, details: details + extras, extras: extras)
     }
 }
