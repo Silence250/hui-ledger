@@ -53,6 +53,7 @@ struct LoanHomeView: View {
             }
             #endif
     }
+
 }
 
 /// 按借款看：每笔还剩多少
@@ -473,96 +474,11 @@ struct LoanDetailView: View {
                 // 微粒贷 / 借呗这类：多笔借款、每月固定日子把上个月借的钱汇总一起还
                 drawsSummarySection
             }
-            Section {
-                LabeledContent(loan.hasDraws ? "累计借款" : "借款总额", value: Fmt.cny(loan.borrowedCNY))
-                LabeledContent("已还", value: Fmt.cny(loan.paidCNY))
-                VStack(alignment: .leading, spacing: 2) {
-                    LabeledContent("还剩", value: Fmt.cny(loan.remainingCNY))
-                    if loan.usesDrawLedger, loan.drawsOwedKnown {
-                        Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal)))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if let ci = loan.cumulativeInterest, loan.repayMethod == .none {
-                    VStack(alignment: .leading, spacing: 2) {
-                        LabeledContent("累计已付利息", value: Fmt.cny(ci))
-                        Text("= 已还总额 − 已经还掉的本金（借入 − 现在还剩的本金）")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if loan.hasBalance, !loan.usesDrawLedger {
-                    let after = loan.paidAfterBalance
-                    let isLoan = loan.repayMethod != .none
-                    let principal = max(0, loan.balancePrincipal - after)
-                    // 本金和利息都来自截图、但平台本身没给"总共还欠"时（借呗这类），说清楚是怎么算的
-                    let split = !isLoan && after <= 0 && loan.balancePrincipal >= 0
-                        && loan.balanceCNY > loan.balancePrincipal + 0.01
-                    if loan.isClosed {
-                        Text("已全部还清（截图显示已结清）")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text(after > 0
-                             ? L("按 %@ 截图里平台显示的 %@，减去之后又还的 %@", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY), Fmt.cny(after))
-                             : isLoan
-                             ? L("按 %@ 截图里的剩余本金（%@）；利息另算", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY))
-                             : split
-                             ? L("剩余本金 %@ ＋ 还款计划里还要付的利息 %@（都来自截图）", Fmt.cny(principal), Fmt.cny(loan.balanceCNY - loan.balancePrincipal))
-                             : L("按 %@ 截图里平台显示的数字（含利息）", Fmt.day(loan.balanceDate)))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if loan.balancePrincipal > 0 { LabeledContent("其中剩余本金", value: Fmt.cny(principal)) }
-                }
-                if loan.repaymentsLookIncomplete, loan.repayMethod == .none {
-                    Label("已还 + 还剩 比借的还少，还款记录可能还没导全，所以先不算利息。把还款记录从头截全再导入一次就好。", systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if let i = loan.interestEstimate, loan.repayMethod == .none {
-                    VStack(alignment: .leading, spacing: 2) {
-                        LabeledContent("估算利息", value: Fmt.cny(i))
-                        Text(L("= 累计已付利息 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.cumulativeInterest ?? 0), Fmt.cny(loan.interestLeftEstimate ?? 0)))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if !loan.lender.isEmpty { LabeledContent("出借方", value: loan.lender) }
-                if let next = loan.nextDueDate() {
-                    LabeledContent("下次还款日", value: Fmt.day(next) + (loan.dueAmount(on: next) > 0 ? " · " + Fmt.cny(loan.dueAmount(on: next)) : ""))
-                }
-                if !loan.note.isEmpty { Text(loan.note).foregroundStyle(.secondary) }
-                Toggle("已还清", isOn: $loan.isClosed)
-            }
+            summarySection
             if loan.repayMethod != .none { loanInfoSection }
-            let upcoming = loan.upcomingDues()
-            if !upcoming.isEmpty {
-                Section {
-                    ForEach(upcoming.prefix(12)) { dueRow($0) }
-                    if upcoming.count > 12 {
-                        DisclosureGroup(L("全部 %lld 期", upcoming.count)) {
-                            ForEach(Array(upcoming.dropFirst(12))) { dueRow($0) }
-                        }
-                    }
-                } header: {
-                    Text("还款计划")
-                } footer: {
-                    Text(L("共 %lld 期，合计 %@", upcoming.count, Fmt.cny(upcoming.reduce(0) { $0 + $1.amountCNY })))
-                }
-            }
+            duePlanSection
             if loan.hasDraws { drawsSection }
-            Section {
-                let reps = (loan.repayments ?? []).sorted { $0.date > $1.date }
-                if reps.isEmpty { Text("还没有还款记录").foregroundStyle(.secondary) }
-                ForEach(reps.prefix(12)) { r in repaymentRow(r) }
-                if reps.count > 12 {
-                    DisclosureGroup(L("全部 %lld 笔", reps.count)) {
-                        ForEach(Array(reps.dropFirst(12))) { r in repaymentRow(r) }
-                    }
-                }
-            } header: {
-                Text("还款记录")
-            } footer: {
-                if loan.paidInterest > 0 {
-                    Text(L("合计 %@，其中本金 %@、利息 %@", Fmt.cny(loan.paidCNY), Fmt.cny(loan.paidPrincipal), Fmt.cny(loan.paidInterest)))
-                }
-            }
+            repaymentSection
         }
         .navigationTitle(loan.name)
         .toolbar {
@@ -586,11 +502,118 @@ struct LoanDetailView: View {
             let want = UserDefaults.standard.double(forKey: "demoDrawAmount")
             if want > 0 {
                 let rows = loan.drawOwedRows
-                editingDraw = rows.first { abs($0.draw.amountCNY - want) < 1 && abs($0.principalCut + $0.interestCut) > 0 }?.draw
-                    ?? rows.first { abs($0.draw.amountCNY - want) < 1 }?.draw
+                editingDraw = rows.first { abs($0.draw.amountCNY - want) < 1 }?.draw
             }
         }
         #endif
+    }
+
+    /// 还款计划（银行给的逐期计划）
+    @ViewBuilder
+    private var duePlanSection: some View {
+        let upcoming = loan.upcomingDues()
+        if !upcoming.isEmpty {
+            Section {
+                ForEach(upcoming.prefix(12)) { dueRow($0) }
+                if upcoming.count > 12 {
+                    DisclosureGroup(L("全部 %lld 期", upcoming.count)) {
+                        ForEach(Array(upcoming.dropFirst(12))) { dueRow($0) }
+                    }
+                }
+            } header: {
+                Text("还款计划")
+            } footer: {
+                Text(L("共 %lld 期，合计 %@", upcoming.count, Fmt.cny(upcoming.reduce(0) { $0 + $1.amountCNY })))
+            }
+        }
+    }
+
+    /// 还款记录
+    @ViewBuilder
+    private var repaymentSection: some View {
+        let reps = (loan.repayments ?? []).sorted { $0.date > $1.date }
+        Section {
+            if reps.isEmpty { Text("还没有还款记录").foregroundStyle(.secondary) }
+            ForEach(reps.prefix(12)) { r in repaymentRow(r) }
+            if reps.count > 12 {
+                DisclosureGroup(L("全部 %lld 笔", reps.count)) {
+                    ForEach(Array(reps.dropFirst(12))) { r in repaymentRow(r) }
+                }
+            }
+        } header: {
+            Text("还款记录")
+        } footer: {
+            if loan.paidInterest > 0 {
+                Text(L("合计 %@，其中本金 %@、利息 %@", Fmt.cny(loan.paidCNY), Fmt.cny(loan.paidPrincipal), Fmt.cny(loan.paidInterest)))
+            }
+        }
+    }
+
+    /// 顶部概览：累计借款 / 已还 / 还剩，以及平台数字的出处
+    @ViewBuilder
+    private var summarySection: some View {
+        Section {
+            LabeledContent(loan.hasDraws ? "累计借款" : "借款总额", value: Fmt.cny(loan.borrowedCNY))
+            LabeledContent("已还", value: Fmt.cny(loan.paidCNY))
+            VStack(alignment: .leading, spacing: 2) {
+                LabeledContent("还剩", value: Fmt.cny(loan.remainingCNY))
+                if loan.usesDrawLedger, loan.drawsOwedKnown {
+                    Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal)))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let ci = loan.cumulativeInterest, loan.repayMethod == .none {
+                VStack(alignment: .leading, spacing: 2) {
+                    LabeledContent("累计已付利息", value: Fmt.cny(ci))
+                    Text("= 已还总额 − 已经还掉的本金（借入 − 现在还剩的本金）")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if loan.hasBalance, !loan.usesDrawLedger {
+                balanceNote
+            }
+            if loan.repaymentsLookIncomplete, loan.repayMethod == .none {
+                Label("已还 + 还剩 比借的还少，还款记录可能还没导全，所以先不算利息。把还款记录从头截全再导入一次就好。", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if let i = loan.interestEstimate, loan.repayMethod == .none {
+                VStack(alignment: .leading, spacing: 2) {
+                    LabeledContent("估算利息", value: Fmt.cny(i))
+                    Text(L("= 累计已付利息 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.cumulativeInterest ?? 0), Fmt.cny(loan.interestLeftEstimate ?? 0)))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !loan.lender.isEmpty { LabeledContent("出借方", value: loan.lender) }
+            if let next = loan.nextDueDate() {
+                LabeledContent("下次还款日", value: Fmt.day(next) + (loan.dueAmount(on: next) > 0 ? " · " + Fmt.cny(loan.dueAmount(on: next)) : ""))
+            }
+            if !loan.note.isEmpty { Text(loan.note).foregroundStyle(.secondary) }
+            Toggle("已还清", isOn: $loan.isClosed)
+        }
+    }
+
+    /// 平台截图给的数字是怎么用的（余额含利息 / 只是本金）
+    @ViewBuilder
+    private var balanceNote: some View {
+        let after = loan.paidAfterBalance
+        let isLoan = loan.repayMethod != .none
+        let principal = max(0, loan.balancePrincipal - after)
+        let split = !isLoan && after <= 0 && loan.balancePrincipal >= 0
+            && loan.balanceCNY > loan.balancePrincipal + 0.01
+        if loan.isClosed {
+            Text("已全部还清（截图显示已结清）")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text(after > 0
+                 ? L("按 %@ 截图里平台显示的 %@，减去之后又还的 %@", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY), Fmt.cny(after))
+                 : isLoan
+                 ? L("按 %@ 截图里的剩余本金（%@）；利息另算", Fmt.day(loan.balanceDate), Fmt.cny(loan.balanceCNY))
+                 : split
+                 ? L("剩余本金 %@ ＋ 还款计划里还要付的利息 %@（都来自截图）", Fmt.cny(principal), Fmt.cny(loan.balanceCNY - loan.balancePrincipal))
+                 : L("按 %@ 截图里平台显示的数字（含利息）", Fmt.day(loan.balanceDate)))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if loan.balancePrincipal > 0 { LabeledContent("其中剩余本金", value: Fmt.cny(principal)) }
     }
 }
 
@@ -775,19 +798,13 @@ extension LoanDetailView {
             }
             HStack(spacing: 8) {
                 if row.owed >= 0 { Text(L("还欠 %@", Fmt.cny(row.owed))).fontWeight(.medium) }
-                if d.periodsLeft >= 0 { Text(L("还剩 %lld 期", d.periodsLeft)) }
+                if let left = d.periodsLeftNow, left >= 0 { Text(L("还剩 %lld 期", left)) }
                 if !d.method.isEmpty { Text(RepayMethod.display(d.method)) }
             }
             .font(.caption).foregroundStyle(.secondary)
             if row.owed >= 0 {
                 Text(L("未还本金 %@ ＋ 剩余利息（估）%@", Fmt.cny(row.principal), Fmt.cny(row.interest)))
                     .font(.caption2).foregroundStyle(.secondary)
-            }
-            // 平台截图之后又还过的钱已经从这笔里扣掉了，说清楚，免得和截图上的数字对不上
-            let cut = (row.principalCut + row.interestCut).rounded(to: 2)
-            if cut > 0.005 {
-                Text(L("已扣掉截图之后又还的 %@", Fmt.cny(cut)))
-                    .font(.caption2).foregroundStyle(.orange)
             }
         }
     }
@@ -817,8 +834,8 @@ struct LoanDrawDetailView: View {
                             LabeledContent("总期数", value: L("%lld 期", total))
                             LabeledContent("已还期数", value: L("%lld 期", max(0, draw.paidPeriods)))
                             LabeledContent("剩余期数", value: L("%lld 期", max(0, total - max(0, draw.paidPeriods))))
-                        } else if draw.periodsLeft >= 0 {
-                            LabeledContent("剩余期数", value: L("%lld 期", draw.periodsLeft))
+                        } else if let left = draw.periodsLeftNow, left >= 0 {
+                            LabeledContent("剩余期数", value: L("%lld 期", left))
                         }
                         if draw.annualRate > 0 { LabeledContent("年利率", value: String(format: "%.2f%%", draw.annualRate)) }
                         if let per = perPeriod { LabeledContent("每期大约还", value: Fmt.cny(per)) }
@@ -904,9 +921,6 @@ struct LoanDrawEditView: View {
     @State private var principalEdited = false
     @State private var interestEdited = false
     @State private var baselinePrincipal: Double = 0
-    /// 列表上这笔已经扣掉「截图之后又还的钱」多少（显示用，保存时加回去）
-    @State private var cutPrincipal: Double = 0
-    @State private var cutInterest: Double = 0
     @State private var baselineInterest: Double = 0
     @State private var loaded = false
     @State private var syncing = false
@@ -928,11 +942,6 @@ struct LoanDrawEditView: View {
                     } header: {
                         Text("这笔还剩多少")
                     } footer: {
-                        if cutPrincipal + cutInterest > 0.005 {
-                            Text(L("这里显示的就是借款列表上的数字：已经从「截图时的还剩」里扣掉了截图之后又还的 %@。改这里写的数字，列表上就会显示成一样的。",
-                                   Fmt.cny(cutPrincipal + cutInterest)))
-                                .foregroundStyle(.secondary)
-                        }
                         Text("三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。不用在这里算：没手动改过的数字，保存时按上面的金额、还款方式和利率重新算一遍，改完借款页的还剩、剩余本金、估算利息和每月计划都会一起跟着变。")
                     }
                     Section {
@@ -978,9 +987,9 @@ struct LoanDrawEditView: View {
                     method = RepayMethod.display(d.method)
                     interestOnly = d.isInterestOnly
                     rate = max(0, d.annualRate)
-                    left = max(0, d.periodsLeft)
+                    left = max(0, d.periodsLeftNow ?? d.periodsLeft)
                     nextDate = d.nextDueDate > Date.distantPast ? d.nextDueDate : Date()
-                    // 显示和列表上一致的数字（已经扣过「截图之后又还的钱」）
+                    // 显示和列表上一致的数字
                     let row = loan.drawOwed(d)
                     var p = row?.principal ?? d.principalLeft ?? max(0, d.amountCNY)
                     var i = row?.interest ?? d.interestLeft ?? 0
@@ -989,8 +998,6 @@ struct LoanDrawEditView: View {
                     principalField = p
                     interestField = i
                     owedField = (p + i).rounded(to: 2)
-                    cutPrincipal = row?.principalCut ?? 0
-                    cutInterest = row?.interestCut ?? 0
                 }
                 baselinePrincipal = principalField
                 baselineInterest = interestField
@@ -1070,14 +1077,10 @@ enum DrawEditWriter {
         else { d = LoanDraw(date: inp.date, amountCNY: inp.amount, loan: loan); context.insert(d) }
         // 提交前这笔借款是不是已经有别的明细（有就说明是「多笔用款」的账，别再改整笔的方式）
         let hadOtherDraws = (loan.draws ?? []).contains { $0 !== d }
-        // 列表上看到的数字已经扣过「截图之后又还的钱」，用户输入的是扣后的数，
-        // 存回去要把扣掉的加回来，否则再扣一遍，看着像没改成功
-        let oldRow = loan.drawOwed(d)
-        let cutP = oldRow?.principalCut ?? 0
-        let cutI = oldRow?.interestCut ?? 0
 
         d.date = inp.date
         d.amountCNY = inp.amount
+        d.updatedAt = Date()   // 期数等数字是「今天」的快照，之后按还款日自动递减
         d.status = inp.paidOff ? 1 : 0
         // 存规范写法（不随界面语言变）；能认出来的旧值顺手规整一下
         d.method = inp.interestOnly ? RepayMethod.interestOnly.canonical
@@ -1090,8 +1093,8 @@ enum DrawEditWriter {
             d.owedCNY = 0; d.principalLeftCNY = 0; d.interestLeftCNY = 0
         } else {
             // 手工改过就写死；没改过就清成 -1，按最新的金额 / 方式 / 利率 / 期数自动重算
-            d.principalLeftCNY = inp.principalEdited ? max(0, inp.principalField + cutP).rounded(to: 2) : -1
-            d.interestLeftCNY = inp.interestEdited ? max(0, inp.interestField + cutI).rounded(to: 2) : -1
+            d.principalLeftCNY = inp.principalEdited ? max(0, inp.principalField).rounded(to: 2) : -1
+            d.interestLeftCNY = inp.interestEdited ? max(0, inp.interestField).rounded(to: 2) : -1
             // 利息算不出来时保留平台原来的「还欠」，别越改越少
             if let owed = d.owedTotal, d.interestLeft != nil { d.owedCNY = owed }
         }

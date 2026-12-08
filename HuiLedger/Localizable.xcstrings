@@ -1575,24 +1575,24 @@
         }
       }
     },
-    "三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。改完这里，借款页的还剩、剩余本金、估算利息和每月计划都会一起变。": {
+    "三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。不用在这里算：没手动改过的数字，保存时按上面的金额、还款方式和利率重新算一遍，改完借款页的还剩、剩余本金、估算利息和每月计划都会一起跟着变。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。改完这里，借款页的还剩、剩余本金、估算利息和每月计划都会一起变。"
+            "value": "三个数是一体的：改「还欠」会自动把差值算到未还本金上；改未还本金或利息，「还欠」跟着变。不用在这里算：没手动改过的数字，保存时按上面的金额、还款方式和利率重新算一遍，改完借款页的还剩、剩余本金、估算利息和每月计划都会一起跟着变。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "3 つの数字は連動しています：「未払い」を変えると差額が未返済元本に反映され、元本や利息を変えると「未払い」が変わります。ここを変えると借款ページの残り・残元本・利息概算・毎月の予定もすぐ変わります。"
+            "value": "3つの数字は連動しています。「残り返済額」を変えると差額が未返済元金に反映され、未返済元金や利息を変えると「残り返済額」が変わります。ここで計算する必要はありません。手で変更していない数字は保存時に上の金額・返済方法・金利で再計算され、借入ページの残額・残元金・利息見込み・毎月の予定も一緒に変わります。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These three move together: editing \"owed\" puts the difference into the principal; editing principal or interest updates \"owed\". Changes here immediately update the loan page."
+            "value": "The three numbers move together: editing “still owed” moves the difference into unpaid principal, and editing principal or interest updates “still owed”. You don’t need to work them out here — any number you haven’t edited by hand is recalculated on save from the amount, repayment method and rate above, and the loan page’s remaining, principal, estimated interest and monthly plan all follow."
           }
         }
       }
@@ -7391,28 +7391,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already imported"
-          }
-        }
-      }
-    },
-    "已扣掉截图之后又还的 %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已扣掉截图之后又还的 %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スクリーンショット後に返済した %@ を差し引いています"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ repaid after the screenshot has been deducted"
           }
         }
       }
@@ -17525,28 +17503,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "What's left on this entry"
-          }
-        }
-      }
-    },
-    "这里显示的就是借款列表上的数字：已经从「截图时的还剩」里扣掉了截图之后又还的 %@。改这里写的数字，列表上就会显示成一样的。": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这里显示的就是借款列表上的数字：已经从「截图时的还剩」里扣掉了截图之后又还的 %@。改这里写的数字，列表上就会显示成一样的。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ここには借入リストと同じ数字が表示されています。スクリーンショット時点の残額から、その後に返済した %@ を差し引いた金額です。ここで入力した数字がそのままリストに表示されます。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This is the same number shown in the loan list: %@ repaid after the screenshot has already been deducted from the amount owed at screenshot time. Whatever you type here is what the list will show."
           }
         }
       }

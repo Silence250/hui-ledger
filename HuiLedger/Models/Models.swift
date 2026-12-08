@@ -88,23 +88,19 @@ import SwiftData
     var usesDrawLedger: Bool { hasDraws }
     /// 还在还的明细，按借款日从前到后
     var activeDraws: [LoanDraw] { (draws ?? []).filter { !$0.isPaidOff }.sorted { $0.date < $1.date } }
-    /// 每一笔的还剩拆成：未还本金 + 剩余需支付利息（估算）
-    /// 截图之后又还掉的钱，按借款日从前到后扣掉，保证「各笔加起来 = 还剩」
+    /// 每一笔的还剩 = 未还本金 ＋ 剩余需支付利息（估算）
+    ///
+    /// 期数会随还款日自动递减（`periodsLeftNow`），利息也跟着按剩下的期数重算，
+    /// 所以这里**不再**按「截图之后还过的钱」去扣——扣了就是重复计算，
+    /// 还会让先息后本的本金莫名其妙变小（先息后本平时只还利息，本金不该动）。
     var drawOwedRows: [DrawOwed] {
-        var pool = paidAfterBalance
-        return activeDraws.map { d in
-            guard var p = d.principalLeft else {
+        activeDraws.map { d in
+            guard let p = d.principalLeft else {
                 return DrawOwed(draw: d, principal: -1, interest: -1, owed: -1)   // 这笔的还剩不知道
             }
-            var i = max(0, d.interestLeft ?? 0)
-            var pCut = 0.0, iCut = 0.0
-            if pool > 0 {
-                let cut = min(p, pool); p -= cut; pool -= cut; pCut = cut
-                if pool > 0 { let cut2 = min(i, pool); i -= cut2; pool -= cut2; iCut = cut2 }
-            }
+            let i = max(0, d.interestLeft ?? 0)
             return DrawOwed(draw: d, principal: p.rounded(to: 2), interest: i.rounded(to: 2),
-                            owed: (p + i).rounded(to: 2),
-                            principalCut: pCut.rounded(to: 2), interestCut: iCut.rounded(to: 2))
+                            owed: (p + i).rounded(to: 2))
         }
     }
     /// 某一笔现在的样子（和列表上显示的一致）
@@ -139,9 +135,10 @@ import SwiftData
     /// 剩余需支付利息（估算）：有还款计划的按计划；多笔明细的按每笔算；其余用「还剩 − 剩余本金」
     var interestLeftEstimate: Double? {
         if isClosed { return 0 }
+        // 按明细算的借款：和「还剩」用同一套数，保证「还剩 = 未还本金 + 剩余利息」对得上
+        if usesDrawLedger, drawsOwedKnown { return drawsInterestTotal }
         let plan = upcomingDues().filter { $0.interestPart >= 0 }
         if !plan.isEmpty { return plan.reduce(0) { $0 + $1.interestPart }.rounded(to: 2) }
-        if usesDrawLedger { return drawsInterestTotal }
         if let left = principalLeftNow { return max(0, (remainingCNY - left).rounded(to: 2)) }
         return nil
     }
@@ -305,17 +302,11 @@ import SwiftData
 }
 
 /// 一笔借款明细的还剩：未还本金 + 剩余需支付利息（估算）
-///
-/// `principal` / `interest` 是**扣掉「截图之后又还的钱」以后**的数（列表上显示的就是它），
-/// `principalCut` / `interestCut` 是这次扣掉的量——编辑界面用它把用户输入的数字还原成
-/// 「截图那天的值」再存，否则用户改什么，列表都会再扣一遍，看起来像没改成功。
 struct DrawOwed: Identifiable {
     let draw: LoanDraw
     let principal: Double
     let interest: Double
     let owed: Double
-    var principalCut: Double = 0
-    var interestCut: Double = 0
     var id: String { draw.uid.isEmpty ? String(describing: draw.persistentModelID) : draw.uid }
 }
 
@@ -328,13 +319,70 @@ extension LoanDraw {
         if paidPeriods > 0, periodsLeft > 0 { return paidPeriods + periodsLeft }
         return nil
     }
-    /// 还剩几期
+    /// 每月几号还款：先看这笔自己的「下一期还款日」，否则用借款的还款日
+    var dueDayOfMonth: Int? {
+        let cal = Calendar.current
+        if nextDueDate > Date.distantPast { return cal.component(.day, from: nextDueDate) }
+        if let d = loan?.dueDay, d > 0 { return d }
+        return nil
+    }
+
+    /// 从录入（最近一次更新）那天到今天，已经过了几个还款日。
+    /// 例：12 月 6 日录入「还剩 4 期」、还款日 7 号 → 12 月 8 日算过了 1 期。
+    func dueDatesPassed(now: Date = Date()) -> Int {
+        guard periodsLeft > 0, let day = dueDayOfMonth else { return 0 }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: now)
+        // 录入那天之后第一个还款日
+        var cursor = Self.firstDueDate(day: day, after: cal.startOfDay(for: updatedAt)) ?? today
+        var n = 0
+        // 最长期数也就 360 期，卡住上限防止死循环
+        while cursor < today && n < 400 {
+            guard let next = cal.date(byAdding: .month, value: 1, to: cursor) else { break }
+            cursor = Self.advance(day: day, from: next)
+            n += 1
+        }
+        return n
+    }
+
+    /// 今天的剩余期数：录入时的期数 − 之后已经过的还款日。过了还款日自然少一期。
+    var periodsLeftNow: Int? {
+        if isPaidOff { return 0 }
+        guard periodsLeft >= 0 else { return nil }
+        return max(0, periodsLeft - dueDatesPassed())
+    }
+
+    /// 还剩几期（随还款日自动递减）
     var periodsRemaining: Int? {
         if isPaidOff { return 0 }
-        if periodsLeft >= 0 { return periodsLeft }
+        if periodsLeft >= 0 { return periodsLeftNow }
         if let t = termTotal, paidPeriods > 0 { return max(0, t - paidPeriods) }
         if let t = termTotal { return t }
+        // 明细自己没给期数时，用这笔借款的还款计划（房贷这类银行把全部计划都给全了）
+        if let l = loan, (l.draws ?? []).count <= 1 {
+            if l.remainingMonths > 0 { return l.remainingMonths }
+            let n = l.upcomingDues().count
+            if n > 0 { return n }
+        }
         return nil
+    }
+
+    /// 把某个日期挪到当月（或之后最近的）还款日
+    static func advance(day: Int, from date: Date) -> Date {
+        let cal = Calendar.current
+        let range = cal.range(of: .day, in: .month, for: date) ?? 1..<29
+        var c = cal.dateComponents([.year, .month], from: date)
+        c.day = min(day, range.count)
+        return cal.date(from: c) ?? date
+    }
+
+    /// 某个日期之后（不含当天）的第一个还款日
+    static func firstDueDate(day: Int, after date: Date) -> Date? {
+        let cal = Calendar.current
+        let sameMonth = advance(day: day, from: date)
+        if sameMonth > date { return sameMonth }
+        guard let next = cal.date(byAdding: .month, value: 1, to: date) else { return nil }
+        return advance(day: day, from: next)
     }
     var isInterestOnly: Bool { RepayMethod.from(method) == .interestOnly }
     var isEqualPrincipal: Bool { RepayMethod.from(method) == .equalPrincipal }
@@ -357,7 +405,13 @@ extension LoanDraw {
     /// 未还本金：截图里给了就用它，否则按还款方式算；先息后本本金等到最后一期才还
     var principalLeft: Double? {
         if isPaidOff { return 0 }
-        if principalLeftCNY >= 0 { return principalLeftCNY.rounded(to: 2) }
+        if principalLeftCNY >= 0 {
+            // 等额本金：每期还掉固定的一摞本金 → 过了还款日，本金自己变小
+            if isEqualPrincipal, periodsLeft > 0, let now = periodsLeftNow, now < periodsLeft {
+                return (principalLeftCNY * Double(now) / Double(periodsLeft)).rounded(to: 2)
+            }
+            return principalLeftCNY.rounded(to: 2)
+        }
         guard amountCNY > 0 else { return nil }
         if isInterestOnly { return amountCNY }
         guard let n = termTotal, n > 0, paidPeriods > 0, paidPeriods < n else { return nil }
@@ -370,7 +424,19 @@ extension LoanDraw {
     /// 剩余需支付利息（估算）：手工填过就用填的
     var interestLeft: Double? {
         if isPaidOff { return 0 }
-        if interestLeftCNY >= 0 { return interestLeftCNY.rounded(to: 2) }
+        if interestLeftCNY >= 0 {
+            // 导入时按那天的期数算好的：过了还款日按比例一起减
+            // （先息后本和等额本金的剩余利息跟剩余期数基本是线性的）
+            if periodsLeft > 0, let now = periodsLeftNow, now < periodsLeft {
+                return (interestLeftCNY * Double(now) / Double(periodsLeft)).rounded(to: 2)
+            }
+            return interestLeftCNY.rounded(to: 2)
+        }
+        // 银行给了完整还款计划（房贷这类）→ 直接用计划里剩下的利息，最准
+        if let l = loan, (l.draws ?? []).count <= 1 {
+            let plan = l.upcomingDues().filter { $0.interestPart >= 0 }
+            if !plan.isEmpty { return plan.reduce(0) { $0 + $1.interestPart }.rounded(to: 2) }
+        }
         guard let p = principalLeft, p > 0, let r = periodsRemaining, r > 0, let m = monthlyRateEstimate else { return nil }
         if isInterestOnly { return (p * m * Double(r)).rounded(to: 2) }
         if isEqualPrincipal, let n = termTotal, n > 0 {

@@ -848,6 +848,83 @@ enum DebugSeed {
         exit(0)
     }
 
+    /// 仅调试版：-testLoanAudit YES 按真实库把四类借款的口径逐项打出来（核对用）
+    @MainActor static func runLoanAudit(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testLoanAudit") else { return }
+        func f(_ v: Double?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        print("AUDIT 今天 = \(Fmt.fullDay(today))")
+        let loans = (try? context.fetch(FetchDescriptor<Loan>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        for l in loans {
+            print("AUDIT ===== [\(l.name)] 方式=\(l.repayMethod) 年利率=\(l.annualRate) 还款日=\(l.dueDay) 明细=\((l.draws ?? []).count)")
+            print("AUDIT  借入=\(f(l.borrowedCNY)) 已还=\(f(l.paidCNY)) 平台余额=\(f(l.balanceCNY)) 平台本金=\(f(l.balancePrincipal)) 截图后又还=\(f(l.paidAfterBalance))")
+            print("AUDIT  还剩=\(f(l.remainingCNY)) 未还本金=\(f(l.drawsPrincipalTotal)) 剩余利息=\(f(l.drawsInterestTotal)) 按明细算=\(l.usesDrawLedger) 算得出=\(l.drawsOwedKnown)")
+            print("AUDIT  还款计划剩 \(l.upcomingDues().count) 期，下次=\(l.nextDueDate().map { Fmt.fullDay($0) } ?? "-")")
+            for row in l.drawOwedRows {
+                let d = row.draw
+                let passed = d.dueDatesPassed()
+                print("AUDIT    - \(Fmt.fullDay(d.date)) 借=\(f(d.amountCNY)) [\(RepayMethod.display(d.method))] 期数 \(d.periodsLeft)→\(d.periodsLeftNow.map { "\($0)" } ?? "-")（已过 \(passed)，基准 \(Fmt.fullDay(d.updatedAt))，还款日 \(d.dueDayOfMonth.map { "\($0)" } ?? "-")）")
+                print("AUDIT      本金=\(f(row.principal)) 利息=\(f(row.interest)) 还欠=\(f(row.owed))")
+            }
+        }
+        exit(0)
+    }
+
+    /// 仅调试版：-testPeriods YES 验证「过了还款日，剩余期数自动减 1」
+    @MainActor static func runPeriodsTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testPeriods") else { return }
+        let cal = Calendar.current
+        func f(_ v: Double?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }
+        func day(_ y: Int, _ m: Int, _ d: Int) -> Date { cal.date(from: DateComponents(year: y, month: m, day: d))! }
+        let loan = Loan(name: "PERIODTEST", principalCNY: 15000)
+        loan.dueDay = 7
+        context.insert(loan)
+        let d = LoanDraw(date: day(2026, 2, 21), amountCNY: 15000, loan: loan)
+        d.method = RepayMethod.interestOnly.canonical
+        d.annualRate = 18.25
+        d.periodsLeft = 4
+        d.principalLeftCNY = 15000
+        d.updatedAt = day(2026, 12, 6)     // 12 月 7 号之前截的图：还剩 4 期
+        context.insert(d)
+
+        for today in [day(2026, 12, 6), day(2026, 12, 7), day(2026, 12, 8), day(2027, 1, 8), day(2027, 5, 9)] {
+            let passed = d.dueDatesPassed(now: today)
+            let left = max(0, d.periodsLeft - passed)
+            print("PER \(Fmt.fullDay(today))  已过 \(passed) 期 → 那天还剩 \(left) 期")
+            _ = today
+        }
+        let dueDayText = d.dueDayOfMonth.map { String($0) } ?? "-"
+        print("PER 期数基准 = \(Fmt.fullDay(d.updatedAt))，还款日 = \(dueDayText) 号")
+        print("PER 本金（先息后本不该变）= \(f(d.principalLeft))")
+        // 今天（12月8日）应为 3 期、本金仍是 15000
+        print("PER 今天应该：还剩 3 期，本金 15000.00，利息 = 15000×18.25%/12×3 ≈ 684.38")
+        let leftNow = d.periodsLeftNow.map { String($0) } ?? "-"
+        print("PER 实际：还剩 \(leftNow) 期，本金 \(f(d.principalLeft))，利息 \(f(d.interestLeft))")
+        exit(0)
+    }
+
+    /// 仅调试版：-testDrawDetail 15000 打这一笔明细附近的还款记录（看本金/利息怎么拆的）
+    @MainActor static func runDrawDetailDump(context: ModelContext) {
+        guard let want = UserDefaults.standard.string(forKey: "testDrawDetail"), let amt = Double(want) else { return }
+        func f(_ v: Double) -> String { String(format: "%.2f", v) }
+        let draws = (try? context.fetch(FetchDescriptor<LoanDraw>())) ?? []
+        for d in draws where abs(d.amountCNY - amt) < 1 {
+            print("DD \(d.loan?.name ?? "-") \(Fmt.fullDay(d.date)) amount=\(f(d.amountCNY)) method=[\(d.method)] left=\(d.periodsLeft) term=\(d.termMonths) paid=\(d.paidPeriods) next=\(Fmt.fullDay(d.nextDueDate)) rate=\(d.annualRate)")
+            if let l = d.loan {
+                print("DD   loan dueDay=\(l.dueDay) balanceDate=\(Fmt.fullDay(l.balanceDate)) paidAfter=\(f(l.paidAfterBalance)) monthly=\(f(l.monthlyCNY))")
+                for r in (l.repayments ?? []).sorted(by: { $0.date > $1.date }).prefix(12) {
+                    print("DD   rep \(Fmt.fullDay(r.date)) amt=\(f(r.amountCNY)) p=\(f(r.principalPart)) i=\(f(r.interestPart)) note=[\(r.note)]")
+                }
+                for due in (l.dues ?? []).sorted(by: { $0.date < $1.date }).prefix(8) {
+                    print("DD   due \(Fmt.fullDay(due.date)) amt=\(f(due.amountCNY)) p=\(f(due.principalPart)) i=\(f(due.interestPart))")
+                }
+            }
+        }
+        exit(0)
+    }
+
+
     /// 仅调试版：-testDrawCut YES
     /// 复现「编辑了数字，列表上还是旧数字」：列表按「截图后又还的钱」扣减过，编辑界面必须显示同一个数
     @MainActor static func runDrawCutTest(context: ModelContext) {
@@ -875,7 +952,7 @@ enum DebugSeed {
         func show(_ tag: String) {
             try? context.save()
             let row = loan.drawOwed(d)
-            print("CUT \(tag) 列表行：未还本金=\(f(row?.principal)) 利息=\(f(row?.interest)) 还欠=\(f(row?.owed)) 已扣=\(f((row?.principalCut ?? 0) + (row?.interestCut ?? 0)))")
+            print("CUT \(tag) 列表行：未还本金=\(f(row?.principal)) 利息=\(f(row?.interest)) 还欠=\(f(row?.owed))")
             print("CUT   库里的值：p=\(f(d.principalLeftCNY)) i=\(f(d.interestLeftCNY)) | 原始 p=\(f(d.principalLeft)) i=\(f(d.interestLeft))")
         }
         show("0. 现状（列表扣了 814.5）")
