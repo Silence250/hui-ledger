@@ -1641,28 +1641,6 @@
         }
       }
     },
-    "下一期要还合计": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下一期要还合计"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次回返済の合計"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next payments total"
-          }
-        }
-      }
-    },
     "下次入金": {
       "localizations": {
         "zh-Hans": {
@@ -1773,24 +1751,24 @@
         }
       }
     },
-    "不管借款、信用卡还是固定每月要还的钱，全都算进来。有还款计划的按计划金额；没有逐期计划的（比如中银E贷）按「每月要还」和还款日估算，前面标「估算」。已经还了的信用卡只列出来、不算在合计里。已经还清的借款也列出来，后面标着「已还清」。": {
+    "不管借款、信用卡还是固定每月要还的钱，全都算进来，是这个月应还的总额：已经还了的（标「已还」）和还没还的都算。还款日已过、但 App 里还没有还款记录的标「待确认」，也算在合计里。没有逐期计划的按「每月要还」和还款日估算，标「估算」。已经还了的信用卡只列出来、不算在合计里。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不管借款、信用卡还是固定每月要还的钱，全都算进来。有还款计划的按计划金额；没有逐期计划的（比如中银E贷）按「每月要还」和还款日估算，前面标「估算」。已经还了的信用卡只列出来、不算在合计里。已经还清的借款也列出来，后面标着「已还清」。"
+            "value": "不管借款、信用卡还是固定每月要还的钱，全都算进来，是这个月应还的总额：已经还了的（标「已还」）和还没还的都算。还款日已过、但 App 里还没有还款记录的标「待确认」，也算在合计里。没有逐期计划的按「每月要还」和还款日估算，标「估算」。已经还了的信用卡只列出来、不算在合计里。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "借入・クレジットカード・毎月定額の返済など、種類を問わずすべて合計に入ります。返済予定があればその金額、予定のないもの（中銀E貸など）は「毎月の返済額」と返済日から見積もり「概算」と表示します。支払い済みのカードは表示だけで合計には入れません。完済済みの借入も「完済済み」の印付きで表示します。"
+            "value": "借入・クレジットカード・毎月定額の返済など、すべてを含む今月の返済総額です。返済済み（「返済済み」表示）も未返済も含みます。返済日を過ぎたのにアプリに返済記録がないものは「未確認」と表示し、合計に含めます。予定のないものは毎月の返済額と返済日から見積もり「概算」と表示します。支払い済みのカードは表示だけで合計には入れません。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loans, credit cards and any fixed monthly payment are all counted. Planned amounts are used where available; anything without a schedule (e.g. Bank of China E-Loan) is estimated from its monthly payment and due day, marked “est.”. Cards already paid are listed but not counted. Settled loans are listed too, marked “settled”."
+            "value": "Everything due this month — loans, credit cards and fixed monthly payments — both paid (marked “paid”) and unpaid. Past due dates with no repayment recorded in the app are marked “to confirm” and still counted. Items without a schedule are estimated from the monthly amount and due day, marked “est.”. Cards already paid are listed but not counted."
           }
         }
       }
@@ -2609,6 +2587,28 @@
         }
       }
     },
+    "会删掉：%@。共 %lld 条记录，清空后无法撤销。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会删掉：%@。共 %lld 条记录，清空后无法撤销。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除するもの：%@。全 %lld 件、元に戻せません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Will delete: %@. %lld records in total, and this cannot be undone."
+          }
+        }
+      }
+    },
     "会在 %@ 到 %@ 的每个月 %lld 日各记一笔，共 %lld 笔。": {
       "localizations": {
         "zh-Hans": {
@@ -3005,6 +3005,28 @@
         }
       }
     },
+    "信用卡 %lld 张": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信用卡 %lld 张"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クレジットカード %lld 枚"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cards"
+          }
+        }
+      }
+    },
     "信用卡账单可以手动加，也可以导入云闪付、支付宝、微信的「信用卡还款」截图。": {
       "localizations": {
         "zh-Hans": {
@@ -3243,6 +3265,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Borrowed %@; monthly %@ (day %@); %@ periods left; next rate review %@; %@"
+          }
+        }
+      }
+    },
+    "借款 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借款 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "借入 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld loans"
           }
         }
       }
@@ -3555,6 +3599,28 @@
         }
       }
     },
+    "先备份，再清空": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先备份，再清空"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップしてから消去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up first, then erase"
+          }
+        }
+      }
+    },
     "先息后本": {
       "localizations": {
         "zh-Hans": {
@@ -3676,7 +3742,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "両替 %lld件"
+            "value": "両替 %lld 件"
           }
         },
         "en": {
@@ -3893,6 +3959,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deposits/withdrawals"
+          }
+        }
+      }
+    },
+    "入金出金 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入金出金 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入出金 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld deposits/withdrawals"
           }
         }
       }
@@ -4179,6 +4267,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld periods, total %@"
+          }
+        }
+      }
+    },
+    "共 %lld 条记录会被删除，删掉之后只能靠之前导出的备份恢复。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 条记录会被删除，删掉之后只能靠之前导出的备份恢复。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全 %lld 件の記録を削除します。消したあとは、以前に書き出したバックアップからしか戻せません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld records will be deleted. Afterwards the only way back is a backup you exported earlier."
           }
         }
       }
@@ -5569,6 +5679,28 @@
         }
       }
     },
+    "危险操作": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "危险操作"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "危険な操作"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danger zone"
+          }
+        }
+      }
+    },
     "原来 %@": {
       "localizations": {
         "zh-Hans": {
@@ -6401,6 +6533,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Backup"
+          }
+        }
+      }
+    },
+    "备份已保存，App 里的数据已清空（%lld 条记录）。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份已保存，App 里的数据已清空（%lld 条记录）。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップを保存し、App のデータを消去しました（%lld 件）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup saved and the app data erased (%lld records)."
           }
         }
       }
@@ -7329,6 +7483,28 @@
         }
       }
     },
+    "已实现损益 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已实现损益 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実現損益 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld realized P/L"
+          }
+        }
+      }
+    },
     "已实现损益（国内股票）": {
       "localizations": {
         "zh-Hans": {
@@ -7435,6 +7611,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Already saved"
+          }
+        }
+      }
+    },
+    "已清空 App 里全部数据（%lld 条记录）。只删了数据，设置还在。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已清空 App 里全部数据（%lld 条记录）。只删了数据，设置还在。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App のデータをすべて消去しました（%lld 件）。消したのはデータだけで、設定は残っています。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erased all data in the app (%lld records). Only data was deleted — your settings are still here."
           }
         }
       }
@@ -9151,6 +9349,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Devices found"
+          }
+        }
+      }
+    },
+    "把 App 里录入的全部记录删掉（共 %lld 条），清空后无法撤销。清空时会在局域网同步过的其他设备上也一起删掉。只删数据，不删设置。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把 App 里录入的全部记录删掉（共 %lld 条），清空后无法撤销。清空时会在局域网同步过的其他设备上也一起删掉。只删数据，不删设置。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App に入力した記録をすべて削除します（全 %lld 件）。元に戻せません。LAN 同期している他の端末からも削除されます。消えるのはデータだけで、設定は残ります。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes every record you entered in the app (%lld in total). This cannot be undone, and it also deletes them on the other devices you sync with over Wi-Fi. Data only — your settings stay."
           }
         }
       }
@@ -11047,6 +11267,28 @@
         }
       }
     },
+    "最后确认：这些数据真的不要了？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最后确认：这些数据真的不要了？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最終確認：このデータは本当に不要ですか？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Final check: really throw this data away?"
+          }
+        }
+      }
+    },
     "最近一周在涨 %@%%": {
       "localizations": {
         "zh-Hans": {
@@ -11483,6 +11725,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Due this month"
+          }
+        }
+      }
+    },
+    "本月要还合计": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本月要还合计"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今月の返済合計"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This month's total"
           }
         }
       }
@@ -12812,19 +13076,19 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "家計簿お金管理"
+            "value": "汇账本"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "家計簿お金管理"
+            "value": "為替家計簿"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "家計簿お金管理"
+            "value": "Hui Ledger"
           }
         }
       }
@@ -13269,6 +13533,50 @@
         }
       }
     },
+    "清空所有数据": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空所有数据"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのデータを消去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase all data"
+          }
+        }
+      }
+    },
+    "清空所有数据？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空所有数据？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのデータを消去しますか？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase all data?"
+          }
+        }
+      }
+    },
     "点右上角 + 添加，或者用截图按钮导入微粒贷等借款 App 的记录。每笔借款可以设每月还款日，到期前会提醒你": {
       "localizations": {
         "zh-Hans": {
@@ -13665,6 +13973,28 @@
         }
       }
     },
+    "现在没有任何数据。": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在没有任何数据。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いまはデータがありません。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no data right now."
+          }
+        }
+      }
+    },
     "现在这些持仓值多少钱，美股按上面的汇率折成円后加进来；末点就是上面「持仓合计」的合计": {
       "localizations": {
         "zh-Hans": {
@@ -13969,6 +14299,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Target: 1 CNY ≤"
+          }
+        }
+      }
+    },
+    "直接清空": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直接清空"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのまま消去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase without backup"
           }
         }
       }
@@ -14585,6 +14937,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Period"
+          }
+        }
+      }
+    },
+    "继续": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続ける"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
           }
         }
       }
@@ -15311,6 +15685,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ledger"
+          }
+        }
+      }
+    },
+    "记账 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记账 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "家計簿 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld entries"
           }
         }
       }
@@ -16491,6 +16887,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Repayments"
+          }
+        }
+      }
+    },
+    "还款记录 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还款记录 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返済記録 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld repayments"
           }
         }
       }
@@ -17745,6 +18163,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "The code is 6 digits"
+          }
+        }
+      }
+    },
+    "配当 %lld 笔": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当 %lld 笔"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配当 %lld 件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dividends"
           }
         }
       }

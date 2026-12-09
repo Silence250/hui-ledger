@@ -848,6 +848,115 @@ enum DebugSeed {
         exit(0)
     }
 
+    /// 仅调试版：-testClearData YES 灌一份演示数据 → 清空 → 检查是否真的空了、删除记录有没有留下
+    @MainActor static func runClearDataTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testClearData") else { return }
+        func dump(_ tag: String) {
+            let c = ClearData.counts(context)
+            print("CLEAR \(tag) 总条数=\(c.total) 兑换=\(c.exchange) 借款=\(c.loan) 明细=\(c.draw) 计划=\(c.due) 还款=\(c.repayment) 卡=\(c.card) 记账=\(c.ledger) 股票=\(c.stock) 快照=\(c.snapshot) 配当=\(c.dividend) 已实现=\(c.realized) 入出金=\(c.cashFlow)")
+        }
+        dump("清空前")
+        let summary = ClearData.summary(ClearData.counts(context))
+        print("CLEAR 弹窗会显示：\(summary)")
+        let deleted = ClearData.wipe(context)
+        print("CLEAR wipe 返回=\(deleted)")
+        dump("清空后")
+        let tombs = (try? context.fetchCount(FetchDescriptor<Tombstone>())) ?? 0
+        print("CLEAR 删除记录（Tombstone）=\(tombs)  ← 要 > 0，另一台设备才会跟着删")
+        // 再清一次：空库上不能崩
+        let again = ClearData.wipe(context)
+        print("CLEAR 再清一次返回=\(again)")
+        let lines = (try? context.fetchCount(FetchDescriptor<StockSnapshotLine>())) ?? -1
+        print("CLEAR 快照明细残留=\(lines)")
+        // 验证「先备份，再清空」的联动：挂上后续动作后，
+        //   a) 用户取消保存 → 不能清
+        //   b) 保存成功 → 才清
+        if UserDefaults.standard.bool(forKey: "testClearAfterBackup") {
+            var ran = false
+            ExportCenter.shared.pendingAfterSave = { ran = true; ClearData.wipe(context) }
+            ExportCenter.shared.finish(.failure(NSError(domain: "test", code: 0)))   // 相当于点了取消
+            print("CLEAR 取消保存后 ran=\(ran) 剩下=\(ClearData.counts(context).total) ← 应为 false/原样")
+
+            ran = false
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("cleartest-backup.json")
+            ExportCenter.shared.pendingAfterSave = { ran = true; ClearData.wipe(context) }
+            ExportCenter.shared.finish(.success(url))                                // 相当于存好了
+            print("CLEAR 保存成功后 ran=\(ran) 剩下=\(ClearData.counts(context).total) ← 应为 true/0")
+        }
+        exit(0)
+    }
+
+    /// 仅调试版：-testRestoreFrom <备份文件路径> 直接从文件恢复（顺便打印前后条数）
+    @MainActor static func runRestoreFromFileTest(context: ModelContext) {
+        guard let path = UserDefaults.standard.string(forKey: "testRestoreFrom") else { return }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        func dump(_ tag: String) {
+            let c = ClearData.counts(context)
+            let tombs = (try? context.fetchCount(FetchDescriptor<Tombstone>())) ?? -1
+            print("RESTORE \(tag) 总=\(c.total) 兑换=\(c.exchange) 借款=\(c.loan) 明细=\(c.draw) 计划=\(c.due) 还款=\(c.repayment) 卡=\(c.card) 记账=\(c.ledger) 股票=\(c.stock) 快照=\(c.snapshot) 配当=\(c.dividend) 已实现=\(c.realized) 删除记录=\(tombs)")
+        }
+        dump("恢复前")
+        do {
+            let data = try Data(contentsOf: url)
+            let n = try Backup.restore(data, into: context)
+            print("RESTORE 合并结果=\(n) 条有变化")
+        } catch {
+            print("RESTORE 失败 \(error)")
+        }
+        dump("恢复后")
+        exit(0)
+    }
+
+    /// 仅调试版：-testRestoreShield YES
+    /// 模拟「本机清空 → 从备份恢复 → 另一台（也被清空的）设备同步回来」，
+    /// 验证那批删除记录不会把刚恢复的数据再删一遍
+    @MainActor static func runRestoreShieldTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testRestoreShield") else { return }
+        func n() -> Int { ClearData.counts(context).total }
+        print("SHIELD 起点 总条数=\(n())")
+
+        // 1) 清空（相当于用户点了「清空所有数据」）
+        ClearData.wipe(context)
+        print("SHIELD 清空后 总条数=\(n())")
+
+        // 2) 从备份恢复
+        if let path = UserDefaults.standard.string(forKey: "testRestoreFrom") {
+            let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            if let data = try? Data(contentsOf: url) {
+                let c = (try? Backup.restore(data, into: context)) ?? -1
+                print("SHIELD 恢复后 总条数=\(n()) 合并=\(c) shield=\(String(describing: SyncStore.restoreShield))")
+            }
+        }
+
+        // 3) 伪造「另一台设备」同步回来：带着同一批删除记录
+        //    关键：用一条**真实存在**的记录来试，看它的删除记录会不会把它删掉
+        let victim = (try? context.fetch(FetchDescriptor<LedgerEntry>()))?.first
+        print("SHIELD 本机现有删除记录=\(((try? context.fetchCount(FetchDescriptor<Tombstone>())) ?? -1))")
+        if let v = victim {
+            let uid = v.uid
+            let rec = v.dto
+            // 对方发来 2 小时前的删除记录（就是清空那批）+ 这条记录本身
+            let fake = SyncSnapshot(
+                deviceID: "PEER", deviceName: "另一台",
+                exchanges: [], loans: [], repayments: [], ledger: [rec],
+                tombs: [TombDTO(uid: uid, kind: "LedgerEntry", deletedAt: Date(timeIntervalSinceNow: -7200))],
+                draws: [], dues: [], stocks: [], stockSnapshots: [],
+                dividends: [], realizedPLs: [], cashFlows: [], creditCards: [])
+            let before = n()
+            _ = try? SyncStore.merge(fake, into: context)
+            let alive = ((try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []).contains { $0.uid == uid }
+            print("SHIELD 收到对方「2小时前」的删除记录：总条数 \(before) → \(n())，那条记录还在=\(alive)  ← 应为 true")
+
+            // 4) 反过来：如果**没有**保护（清掉 shield 再试），这条记录应该会被删掉
+            UserDefaults.standard.removeObject(forKey: SyncStore.restoreShieldKey)
+            let b2 = n()
+            _ = try? SyncStore.merge(fake, into: context)
+            let alive2 = ((try? context.fetch(FetchDescriptor<LedgerEntry>())) ?? []).contains { $0.uid == uid }
+            print("SHIELD 去掉保护后同样的操作：总条数 \(b2) → \(n())，那条记录还在=\(alive2)  ← 应为 false（证明保护真的在起作用）")
+        }
+        exit(0)
+    }
+
     /// 仅调试版：-testLoanAudit YES 按真实库把四类借款的口径逐项打出来（核对用）
     @MainActor static func runLoanAudit(context: ModelContext) {
         guard UserDefaults.standard.bool(forKey: "testLoanAudit") else { return }

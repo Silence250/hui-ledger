@@ -142,7 +142,7 @@ enum TradeCSV {
             result.kind = .dividend
             for row in body {
                 if isTotalRow(row) { continue }
-                if let d = dividendRow(row) { result.dividends.append(d) } else { result.skipped += 1 }
+                if let d = dividendRow(row, header: header) { result.dividends.append(d) } else { result.skipped += 1 }
             }
             if result.dividends.isEmpty { result.error = L("这个 CSV 里没有认得出的配当记录。") }
             return result
@@ -166,7 +166,7 @@ enum TradeCSV {
     // MARK: - 行解析
 
     /// 配当金：受取日,種別,口座,コード,銘柄名,通貨,単価,数量,税引前,外国税,受渡レート,支払レート,手取り,税金
-    static func dividendRow(_ f: [String]) -> DividendRow? {
+    static func dividendRow(_ f: [String], header: [String] = []) -> DividendRow? {
         guard f.count >= 13, let date = date(f[0]) else { return nil }
         let kind = f[1].trimmed
         // 通貨列才是金额单位：「円」= 日元，「USドル」= 美元（同样是米国株式，早期是美元计价的）
@@ -175,8 +175,14 @@ enum TradeCSV {
         let shares = num(f[7]) ?? 0
         var gross = num(f[8]) ?? 0
         var foreignTax = num(f[9]) ?? 0
-        var net = num(f[12]) ?? 0
-        var tax = num(f[13]) ?? 0
+        // 按表头认「到手金额」和「国内税额」在哪一列：
+        // SBI 的配当一览是「…,国内税額合計[円],受取金額(税引後)」，到手在最后一列。
+        // 以前写死成第 13 列＝到手、第 14 列＝税金，正好反了：到手和税金对调，NISA 里免税（税金 0）的配当被整笔跳过
+        let netIdx = header.firstIndex { $0.contains("受取金額") || $0.contains("手取") } ?? 12
+        let taxIdx = header.firstIndex { $0.contains("国内税") || $0.contains("税金") } ?? 13
+        guard f.count > max(netIdx, taxIdx) else { return nil }
+        var net = num(f[netIdx]) ?? 0
+        var tax = num(f[taxIdx]) ?? 0
         // 美元计价的配当：金额用汇率列换成日元
         if currency == "USD" {
             let fx = num(f[11]) ?? num(f[10]) ?? 0
@@ -248,7 +254,8 @@ enum TradeCSV {
     static func isSell(_ s: String) -> Bool {
         let t = s.trimmed
         if t.contains("買") { return false }
-        return t.contains("売")
+        // 投资信托卖掉叫「解約」（以前没认出来，基金的收益一直没算进合计）
+        return t.contains("売") || t.contains("解約") || t.contains("換金")
     }
 
     // MARK: - 基础设施

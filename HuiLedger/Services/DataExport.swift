@@ -55,14 +55,35 @@ final class ExportCenter {
         isPresented = true
     }
 
+    /// 「先备份，再清空」用：保存成功之后跑一次；用户点了取消就丢掉不跑
+    var pendingAfterSave: (() -> Void)?
+
+    /// 保存结束：弹窗关掉、写提示，最后执行挂着的后续动作
+    private func complete(saved url: URL) {
+        message = L("已保存到「%@」", url.lastPathComponent)
+        if let next = pendingAfterSave {
+            pendingAfterSave = nil
+            next()
+        }
+    }
+
+    private func complete(cancelled: Bool, error: Error? = nil) {
+        pendingAfterSave = nil            // 没保存成功就不做后续动作
+        if let error {
+            message = L("导出失败：%@", error.localizedDescription)
+        } else if cancelled {
+            message = L("已取消导出")
+        }
+    }
+
     func finish(_ result: Result<URL, Error>) {
         dbg("finish \(result)")
         isPresented = false
         switch result {
         case .success(let url):
-            message = L("已保存到「%@」", url.lastPathComponent)
+            complete(saved: url)
         case .failure(let error):
-            message = L("导出失败：%@", error.localizedDescription)
+            complete(cancelled: true, error: error)
         }
     }
 
@@ -104,14 +125,14 @@ final class ExportCenter {
                 let target = panel.url
                 Task { @MainActor in
                     guard response == .OK, let url = target else {
-                        self.message = L("已取消导出")
+                        self.complete(cancelled: true)
                         return
                     }
                     do {
                         try payload.data.write(to: url)
-                        self.message = L("已保存到「%@」", url.lastPathComponent)
+                        self.complete(saved: url)
                     } catch {
-                        self.message = L("导出失败：%@", error.localizedDescription)
+                        self.complete(cancelled: true, error: error)
                     }
                 }
             }
@@ -119,7 +140,7 @@ final class ExportCenter {
             present(ExportFile(data: payload.data), type: payload.type, name: payload.name)
             #endif
         } catch {
-            message = L("导出失败：%@", error.localizedDescription)
+            complete(cancelled: true, error: error)
         }
     }
 }
@@ -135,10 +156,12 @@ enum Backup {
         return try enc.encode(s)
     }
 
+    /// 从备份文件恢复。`force = true`：这是一次用户主动的恢复，
+    /// 本机后来的删除记录（比如刚点过「清空所有数据」）不能把备份里的记录挡住。
     static func restore(_ data: Data, into ctx: ModelContext) throws -> Int {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
-        return try SyncStore.merge(dec.decode(SyncSnapshot.self, from: data), into: ctx)
+        return try SyncStore.merge(dec.decode(SyncSnapshot.self, from: data), into: ctx, force: true)
     }
 }
 

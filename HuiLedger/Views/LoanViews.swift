@@ -82,12 +82,12 @@ private struct LoansPage: View {
                         HStack(alignment: .top) {
                             StatCell(title: "总共还剩", value: Fmt.cny(open.reduce(0) { $0 + $1.remainingCNY }),
                                      sub: L("%lld 笔未还清", open.count))
-                            // 这个月还要还的：借款的下一期 + 信用卡本期应还（到期日在这个月里的）
-                            if let next = UpcomingMonthsSection.plan(open, cards: cards, months: 1).first {
-                                StatCell(title: "下一期要还合计", value: Fmt.cny(next.total),
+                            // 这个月应还的总额：借款本月各期（已还 + 未还）+ 信用卡本期应还（到期日在这个月里的）
+                            if let next = UpcomingMonthsSection.plan(loans, cards: cards, months: 1).first {
+                                StatCell(title: "本月要还合计", value: Fmt.cny(next.total),
                                          sub: cardInNext(next))
                             } else {
-                                StatCell(title: "下一期要还合计", value: "-")
+                                StatCell(title: "本月要还合计", value: "-")
                             }
                         }
                         HStack(alignment: .top) {
@@ -429,7 +429,7 @@ struct LoanRow: View {
             }
             ProgressView(value: loan.progress)
             if loan.usesDrawLedger, !loan.isClosed, loan.drawsOwedKnown {
-                Text(L("未还本金 %@ ＋ 剩余利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal)))
+                Text(L("未还本金 %@ ＋ 剩余利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.interestLeftEstimate ?? loan.drawsInterestTotal)))
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack {
@@ -558,7 +558,7 @@ struct LoanDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 LabeledContent("还剩", value: Fmt.cny(loan.remainingCNY))
                 if loan.usesDrawLedger, loan.drawsOwedKnown {
-                    Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal)))
+                    Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.interestLeftEstimate ?? loan.drawsInterestTotal)))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -746,7 +746,7 @@ extension LoanDetailView {
         } footer: {
             if loan.usesDrawLedger, loan.drawsOwedKnown, !active.isEmpty {
                 Text(L("在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余应还」是同一个数）",
-                       active.count, Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal), Fmt.cny(loan.drawsOwedTotal)))
+                       active.count, Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.interestLeftEstimate ?? loan.drawsInterestTotal), Fmt.cny(loan.remainingCNY)))
             } else {
                 Text(L("在还 %lld 笔、已还清 %lld 笔。点一笔看它的总借款、期数、利率和还剩多少（未还本金 ＋ 剩余利息）。", active.count, done.count))
             }
@@ -1128,6 +1128,7 @@ struct UpcomingMonthsSection: View {
                                 Text(Fmt.day(it.date)).foregroundStyle(.secondary)
                                 if it.paidOff { Tag(text: it.isCard ? "已还" : "已还清", color: .secondary) }
                                 else if it.paid { Tag(text: "已还", color: .green) }
+                                else if it.unconfirmed { Tag(text: "待确认", color: .orange) }
                                 if it.estimated { Tag(text: "估算", color: .orange) }
                                 Spacer()
                                 Text(Fmt.cny(it.amount)).monospacedDigit()
@@ -1145,37 +1146,34 @@ struct UpcomingMonthsSection: View {
             } header: {
                 Text("接下来每月要还")
             } footer: {
-                Text("不管借款、信用卡还是固定每月要还的钱，全都算进来。有还款计划的按计划金额；没有逐期计划的（比如中银E贷）按「每月要还」和还款日估算，前面标「估算」。已经还了的信用卡只列出来、不算在合计里。已经还清的借款也列出来，后面标着「已还清」。")
+                Text("不管借款、信用卡还是固定每月要还的钱，全都算进来，是这个月应还的总额：已经还了的（标「已还」）和还没还的都算。还款日已过、但 App 里还没有还款记录的标「待确认」，也算在合计里。没有逐期计划的按「每月要还」和还款日估算，标「估算」。已经还了的信用卡只列出来、不算在合计里。")
             }
         }
     }
 
-    struct Item { var name: String; var date: Date; var amount: Double; var paidOff: Bool = false; var isCard: Bool = false; var skipTotal: Bool = false; var estimated: Bool = false; var paid: Bool = false; var loanKey: String = "" }
+    struct Item { var name: String; var date: Date; var amount: Double; var paidOff: Bool = false; var isCard: Bool = false; var skipTotal: Bool = false; var estimated: Bool = false; var paid: Bool = false; var loanKey: String = ""; var unconfirmed: Bool = false }
     struct Month { var month: Date; var items: [Item]; var total: Double }
 
     static func plan(_ loans: [Loan], cards: [CreditCard] = [], months count: Int = 6, now: Date = Date()) -> [Month] {
         let cal = Calendar.current
         let start = Stats.monthStart(now)
         guard let end = cal.date(byAdding: .month, value: count, to: start) else { return [] }
-        // 已经还过的（借款 uid + 那天的日期），「按月份」页要标「已还」
-        var repaidDays = Set<String>()
-        for l in loans {
-            for r in (l.repayments ?? []) where r.date >= start && r.date <= now {
-                repaidDays.insert(Self.dayKey(r.date, l.uid))
-            }
-        }
+        let today = cal.startOfDay(for: now)
         var items: [Item] = []
         for l in loans {
-            // 今天以后的还款计划
-            let today = cal.startOfDay(for: now)
-            let dues = (l.dues ?? []).filter { $0.date >= today && $0.date < end }
+            // 这个月 1 号以后的还款计划：本月已经过了还款日的那几期也要算（这个月应还的总额 = 已还 + 未还）
+            let dues = (l.dues ?? []).filter { $0.date >= start && $0.date < end }
+            // 平台自动扣款可能晚一两天：还款日前后 3 天内有这笔借款的还款记录，就算这期已经还了
+            let recent = (l.repayments ?? []).filter { $0.date >= cal.date(byAdding: .day, value: -3, to: start)! && $0.date <= now }
             for d in dues {
+                let paid = recent.contains { abs($0.date.timeIntervalSince(d.date)) <= 3 * 86400 }
                 items.append(Item(name: l.name, date: d.date, amount: d.amountCNY, paidOff: l.isClosed,
-                                  paid: repaidDays.contains(Self.dayKey(d.date, l.uid)), loanKey: l.uid))
+                                  paid: paid, loanKey: l.uid, unconfirmed: !paid && d.date < today))
             }
             // 计划里没有、但确实还了钱的（已经还清的闪电贷、平台没给计划的月份）：用真实还款记录
             let dueMonths = Set(dues.map { Stats.monthStart($0.date) })
             let reps = (l.repayments ?? []).filter { $0.date >= start && $0.date <= now && $0.date < end }
+                .filter { r in !dues.contains { abs($0.date.timeIntervalSince(r.date)) <= 3 * 86400 } }
             let repMonths = Set(reps.map { Stats.monthStart($0.date) })
             for r in reps where !dueMonths.contains(Stats.monthStart(r.date)) {
                 items.append(Item(name: l.name, date: r.date, amount: r.amountCNY, paidOff: l.isClosed,

@@ -283,7 +283,19 @@ struct TradeImportView: View {
     private func save() {
         // 和库里已有的比一比：同一笔配当 / 同一笔买卖只记一次，重复导入不会翻倍
         var existingDivKeys = Set(dividends.map(\.dedupeKey))
-        var existingRplKeys = Set(realized.map(\.dedupeKey))
+        // 按「条数」比：同一天同一只、数量金额都一样的卖出本来就可能有两笔（券商 CSV 里就是两行），
+        // 用集合去重会把第二笔吃掉；库里已有几条就跳过几条，多出来的才新增
+        var existingRplCount: [String: Int] = [:]
+        for x in realized { existingRplCount[x.dedupeKey, default: 0] += 1 }
+        // 预览时已经标成「已登记」的那几行已经抵掉了库里的同样条数，这里不能再抵一次
+        for r in results {
+            for x in r.realized where x.exists {
+                let key = RealizedPL.dedupeKey(market: x.market, codeKey: x.codeKey, code: x.code,
+                                              date: x.tradeDate, quantity: x.quantity,
+                                              amountJPY: x.amountJPY, profitJPY: x.profitJPY)
+                if let n = existingRplCount[key], n > 0 { existingRplCount[key] = n - 1 }
+            }
+        }
         for r in results where r.kind?.isDividend ?? false {
             for d in r.dividends where d.include {
                 let newUid = "dividend:csv:\(d.codeKey):\(StockSnapshot.dayKey(d.payDate)):\(Int(d.amountJPY.rounded()))"
@@ -315,8 +327,7 @@ struct TradeImportView: View {
                 let key = RealizedPL.dedupeKey(market: x.market, codeKey: x.codeKey, code: x.code,
                                               date: x.tradeDate, quantity: x.quantity,
                                               amountJPY: x.amountJPY, profitJPY: x.profitJPY)
-                if existingRplKeys.contains(key) { continue }
-                existingRplKeys.insert(key)
+                if let n = existingRplCount[key], n > 0 { existingRplCount[key] = n - 1; continue }
                 let m = RealizedPL(tradeDate: x.tradeDate, code: x.code, name: x.name, market: x.market,
                                    side: x.isSell ? 1 : 0, quantity: x.quantity, profitJPY: x.profitJPY)
                 m.settleDate = x.settleDate

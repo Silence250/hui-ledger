@@ -8,6 +8,11 @@ struct SettingsView: View {
     @State private var export = ExportCenter.shared
     @State private var showRestorer = false
     @State private var backupMessage: String?
+    // 清空数据的两次确认
+    @State private var askingClear = false
+    @State private var askingFinal = false
+    /// 设置页打开时先算一遍要删多少条（每次弹出重算，数据可能刚变过）
+    @State private var counts = ClearData.Counts()
     @AppStorage(L10n.storageKey) private var language = AppLanguage.ja.rawValue
     /// 仅调试：-testExportUI 打开设置页时自动点一次导出，验证「保存到哪」的对话框会弹出来
     @Binding var autoExport: Bool
@@ -47,6 +52,20 @@ struct SettingsView: View {
                 if let msg = backupMessage {
                     Section { Text(msg).font(.callout).foregroundStyle(.secondary) }
                 }
+                Section {
+                    Button(role: .destructive) { askClearFirst() } label: {
+                        Label("清空所有数据", systemImage: "trash")
+                    }
+                    .disabled(counts.isEmpty)
+                } header: { Text("危险操作") } footer: {
+                    // 注意：这里不能写成三元表达式——两个分支会被合成一个 String，
+                    // 那样 Text 就按「原样显示」处理，日语/英语界面会漏翻成中文
+                    if counts.isEmpty {
+                        Text("现在没有任何数据。")
+                    } else {
+                        Text(L("把 App 里录入的全部记录删掉（共 %lld 条），清空后无法撤销。清空时会在局域网同步过的其他设备上也一起删掉。只删数据，不删设置。", counts.total))
+                    }
+                }
                 Section("关于") {
                     LabeledContent("汇率数据", value: L("欧洲央行 (Frankfurter)"))
                     LabeledContent("截图识别", value: L("本机 Vision，离线"))
@@ -61,8 +80,33 @@ struct SettingsView: View {
                 guard case .success(let url) = result else { return }
                 restore(from: url)
             }
+            // 第一次确认：列出要删掉什么
+            .confirmationDialog("清空所有数据？", isPresented: $askingClear, titleVisibility: .visible) {
+                Button("继续") { askingFinal = true }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(L("会删掉：%@。共 %lld 条记录，清空后无法撤销。", ClearData.summary(counts), counts.total))
+            }
+            // 第二次确认：直接删，还是先备份一份再删
+            .confirmationDialog("最后确认：这些数据真的不要了？", isPresented: $askingFinal, titleVisibility: .visible) {
+                Button("先备份，再清空") { clearWithBackup() }
+                Button("直接清空", role: .destructive) { clearNow() }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text(L("共 %lld 条记录会被删除，删掉之后只能靠之前导出的备份恢复。", counts.total))
+            }
             .sheetForm(minHeight: 400)
             .onAppear {
+                counts = ClearData.counts(context)
+                #if DEBUG
+                // 仅调试版：-demoClearDialog 1 弹第一次确认、2 弹最后确认（截图检查用）
+                let step = UserDefaults.standard.integer(forKey: "demoClearDialog")
+                if step > 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                        if step == 1 { askingClear = true } else { askingFinal = true }
+                    }
+                }
+                #endif
                 guard autoExport else { return }
                 autoExport = false
                 let csv = UserDefaults.standard.bool(forKey: "testExportCSV")
@@ -102,6 +146,31 @@ struct SettingsView: View {
         } catch {
             backupMessage = L("这个文件不是汇账本的备份，或者已损坏（%@）", error.localizedDescription)
         }
+    }
+
+    // MARK: - 清空所有数据
+
+    /// 点按钮：先重算一遍条数，再弹第一次确认
+    private func askClearFirst() {
+        counts = ClearData.counts(context)
+        guard !counts.isEmpty else { return }
+        askingClear = true
+    }
+
+    private func clearNow() {
+        let n = ClearData.wipe(context)
+        counts = ClearData.Counts()
+        backupMessage = L("已清空 App 里全部数据（%lld 条记录）。只删了数据，设置还在。", n)
+    }
+
+    /// 先导一份完整备份，存好之后才清空（用户点取消就不清）
+    private func clearWithBackup() {
+        let ctx = context
+        ExportCenter.shared.pendingAfterSave = {
+            let n = ClearData.wipe(ctx)
+            ExportCenter.shared.message = L("备份已保存，App 里的数据已清空（%lld 条记录）。", n)
+        }
+        startExport(.backup)
     }
 }
 

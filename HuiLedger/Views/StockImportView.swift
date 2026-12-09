@@ -549,9 +549,13 @@ struct StockImportView: View {
                 context.insert(target)
                 divByUid[uid] = target
             }
-            target.perShare = d.perShare
+            // 美股的一株配当是美元：按汇率换成日元再存（以前直接当日元存，P&G 变成「5 円」）
+            let owner = findStock(d.codeKey)
+            let fx = owner?.currency == "USD" ? (owner?.fx ?? 160) : 1
+            target.perShare = d.perShare * fx
             target.shares = d.shares
-            target.amountJPY = d.perShare * d.shares
+            target.amountJPY = d.perShare * fx * d.shares
+            target.currency = owner?.currency ?? "JPY"
             target.payDate = d.payDate
             target.status = d.payDate == .distantPast ? (d.confirmed ? 1 : 0) : (d.payDate <= Date() ? 2 : 1)
             target.updatedAt = Date()

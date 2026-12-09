@@ -108,6 +108,11 @@ struct DividendDTO: SyncDTO {
     var uid: String, updatedAt: Date
     var codeKey: String, name: String, recordDate: Date, perShare: Double, shares: Double
     var amountJPY: Double, payDate: Date, status: Int, note: String
+    // 0.34 起：以前同步 / 备份只带上面这些，税后金额、币种、来源等都丢了（恢复后「税后」只能按估算）。
+    // 全是可选：老版本的备份和同步数据没有这些字段，照样能读
+    var kind: String?, account: String?, currency: String?
+    var grossJPY: Double?, foreignTaxJPY: Double?, taxJPY: Double?, netJPY: Double?
+    var recordDateKnown: Bool?, source: String?, needsReview: Bool?, perYearJPY: Double?
 }
 
 struct CashFlowDTO: SyncDTO {
@@ -339,11 +344,25 @@ extension Dividend: SyncModel {
     static var kind: String { "Dividend" }
     var dto: DividendDTO {
         .init(uid: uid, updatedAt: updatedAt, codeKey: codeKey, name: name, recordDate: recordDate,
-              perShare: perShare, shares: shares, amountJPY: amountJPY, payDate: payDate, status: status, note: note)
+              perShare: perShare, shares: shares, amountJPY: amountJPY, payDate: payDate, status: status, note: note,
+              kind: kind, account: account, currency: currency,
+              grossJPY: grossJPY, foreignTaxJPY: foreignTaxJPY, taxJPY: taxJPY, netJPY: netJPY,
+              recordDateKnown: recordDateKnown, source: source, needsReview: needsReview, perYearJPY: perYearJPY)
     }
     func apply(_ d: DividendDTO, env: MergeEnv) {
         codeKey = d.codeKey; name = d.name; recordDate = d.recordDate; perShare = d.perShare; shares = d.shares
         amountJPY = d.amountJPY; payDate = d.payDate; status = d.status; note = d.note
+        if let v = d.kind { kind = v }
+        if let v = d.account { account = v }
+        if let v = d.currency { currency = v }
+        if let v = d.grossJPY { grossJPY = v }
+        if let v = d.foreignTaxJPY { foreignTaxJPY = v }
+        if let v = d.taxJPY { taxJPY = v }
+        if let v = d.netJPY { netJPY = v }
+        if let v = d.recordDateKnown { recordDateKnown = v }
+        if let v = d.source { source = v }
+        if let v = d.needsReview { needsReview = v }
+        if let v = d.perYearJPY { perYearJPY = v }
         uid = d.uid; updatedAt = d.updatedAt
     }
     static func make(_ d: DividendDTO, env: MergeEnv) -> Dividend {
@@ -402,6 +421,13 @@ enum SyncStore {
     private static var applyingDepth = 0
     static var applyingRemote: Bool { applyingDepth > 0 }
 
+    /// 「从备份恢复」发生时的时间点。比它更早的删除记录不再参与判断，
+    /// 免得已经被清空过的另一台设备同步回来，把刚恢复的数据又删一遍。
+    static let restoreShieldKey = "restoreShieldAt"
+    static var restoreShield: Date? {
+        UserDefaults.standard.object(forKey: restoreShieldKey) as? Date
+    }
+
     /// 老数据（加同步功能之前存的）补上 uid
     static func backfill(_ ctx: ModelContext) {
         func fill<M: SyncModel>(_ t: M.Type, _ id: (M) -> String) {
@@ -441,17 +467,54 @@ enum SyncStore {
     }
 
     /// 把对方的快照合并进本机，返回有变化的条数
+    ///
+    /// - 局域网同步：`force: false`。删除记录必须生效，否则「清空所有数据」传不到另一台。
+    /// - 从备份文件恢复：`force: true`。这是用户主动把数据要回来，本机在这份备份之后
+    ///   留下的删除记录不能挡路 —— 否则刚点过「清空所有数据」就再也恢复不出任何东西。
     @discardableResult
-    static func merge(_ s: SyncSnapshot, into ctx: ModelContext) throws -> Int {
+    static func merge(_ s: SyncSnapshot, into ctx: ModelContext, force: Bool = false) throws -> Int {
         applyingDepth += 1
         defer { applyingDepth -= 1 }
+
+        // 从备份恢复：先把这份备份里「有记录」的 uid 找出来，
+        // 这些 uid 在本机留下的删除记录要作废（用户就是要它们回来）
+        var resurrected = Set<String>()
+        if force {
+            for d in s.exchanges { resurrected.insert(d.uid) }
+            for d in s.loans { resurrected.insert(d.uid) }
+            for d in s.repayments { resurrected.insert(d.uid) }
+            for d in s.ledger { resurrected.insert(d.uid) }
+            for d in s.draws ?? [] { resurrected.insert(d.uid) }
+            for d in s.dues ?? [] { resurrected.insert(d.uid) }
+            for d in s.stocks ?? [] { resurrected.insert(d.uid) }
+            for d in s.stockSnapshots ?? [] { resurrected.insert(d.uid) }
+            for d in s.dividends ?? [] { resurrected.insert(d.uid) }
+            for d in s.realizedPLs ?? [] { resurrected.insert(d.uid) }
+            for d in s.cashFlows ?? [] { resurrected.insert(d.uid) }
+            for d in s.creditCards ?? [] { resurrected.insert(d.uid) }
+            // 恢复 = 把「备份那一刻的状态」当成现在的样子。
+            // 所以本机在恢复之前留下的删除记录全部作废：
+            // 备份里没有的记录本来就没恢复，备份里有的记录不该再被删。
+            // 留着它们只会挡住另一台设备传回来的数据。
+            for t in try ctx.fetch(FetchDescriptor<Tombstone>()) { ctx.delete(t) }
+            // 记下「恢复时间」。别的设备要是也被清空过，它同步过来时会带着同一批删除记录，
+            // 那些删除都早于这个时间点、而且备份里已经体现过了，不能再用来删刚恢复的数据。
+            UserDefaults.standard.set(Date(), forKey: SyncStore.restoreShieldKey)
+        }
 
         // 删除记录：两边取较晚的
         var tombs: [String: Date] = [:]
         let localTombs = try ctx.fetch(FetchDescriptor<Tombstone>())
-        for t in localTombs { tombs[t.uid] = max(tombs[t.uid] ?? .distantPast, t.deletedAt) }
+        for t in localTombs {
+            if resurrected.contains(t.uid) { continue }   // 已作废，别再挡路
+            tombs[t.uid] = max(tombs[t.uid] ?? .distantPast, t.deletedAt)
+        }
         var localTombByUID = Dictionary(localTombs.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
         for t in s.tombs {
+            // 恢复保护：比上一次「从备份恢复」更早的删除，一律不认。
+            // 那些删除在备份里已经体现过了；认了就会把刚恢复的数据再删一遍
+            // （典型场景：本机清空过、另一台设备也同步到那批删除记录，同步回来互相打架）
+            if let shield = SyncStore.restoreShield, t.deletedAt <= shield { continue }
             if let old = localTombByUID[t.uid] {
                 if t.deletedAt > old.deletedAt { old.deletedAt = t.deletedAt }
             } else {

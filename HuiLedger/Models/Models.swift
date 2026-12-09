@@ -115,9 +115,22 @@ import SwiftData
     /// 有明细就按明细加起来（改一笔，这里立刻跟着变）；否则用平台给的数字；再否则 借款总额 − 已还
     var remainingCNY: Double {
         if isClosed { return 0 }
-        if usesDrawLedger, drawsOwedKnown { return max(0, drawsOwedTotal) }
+        if usesDrawLedger, drawsOwedKnown {
+            // 平台给了把本金全部排完的还款计划（微粒贷、借呗、中银E贷、房贷），就按计划加起来，最准
+            if let plan = planRemaining { return plan }
+            return max(0, drawsOwedTotal)
+        }
         if hasBalance { return max(0, balanceCNY - paidAfterBalance) }
         return max(0, principalCNY - paidCNY)
+    }
+    /// 今天以后的还款计划加起来。计划要能把未还本金全部还完才算数
+    /// （只导了几期、或者计划过期了，就返回 nil，回到按利率估算）
+    var planRemaining: Double? {
+        let up = upcomingDues()
+        guard !up.isEmpty else { return nil }
+        let sum = up.reduce(0) { $0 + $1.amountCNY }.rounded(to: 2)
+        guard sum >= drawsPrincipalTotal - 1 else { return nil }
+        return sum
     }
     /// 进度：知道本金/利息拆分就按本金算（房贷利息比本金多，按总额算会虚高）
     var progress: Double {
@@ -136,7 +149,10 @@ import SwiftData
     var interestLeftEstimate: Double? {
         if isClosed { return 0 }
         // 按明细算的借款：和「还剩」用同一套数，保证「还剩 = 未还本金 + 剩余利息」对得上
-        if usesDrawLedger, drawsOwedKnown { return drawsInterestTotal }
+        if usesDrawLedger, drawsOwedKnown {
+            if let plan = planRemaining { return max(0, (plan - drawsPrincipalTotal).rounded(to: 2)) }
+            return drawsInterestTotal
+        }
         let plan = upcomingDues().filter { $0.interestPart >= 0 }
         if !plan.isEmpty { return plan.reduce(0) { $0 + $1.interestPart }.rounded(to: 2) }
         if let left = principalLeftNow { return max(0, (remainingCNY - left).rounded(to: 2)) }
