@@ -41,14 +41,29 @@ ios() {
 PLIST
 
   echo "==> 上传到 App Store Connect"
+  # 用 API 密钥认证上传（不依赖 Xcode 里登录的 Apple ID，账号会话过期也不会失败）
+  AC_CONF="$HOME/.appstoreconnect/config.json"
+  AUTH_ARGS=()
+  if [[ -f "$AC_CONF" ]]; then
+    AUTH_ARGS=(
+      -authenticationKeyPath "$(/usr/bin/python3 -c 'import json;print(json.load(open("'"$AC_CONF"'"))["key_path"])')"
+      -authenticationKeyID "$(/usr/bin/python3 -c 'import json;print(json.load(open("'"$AC_CONF"'"))["key_id"])')"
+      -authenticationKeyIssuerID "$(/usr/bin/python3 -c 'import json;print(json.load(open("'"$AC_CONF"'"))["issuer_id"])')"
+    )
+    echo "    使用 API 密钥认证（$(/usr/bin/python3 -c 'import json;print(json.load(open("'"$AC_CONF"'"))["key_id"])')）"
+  else
+    echo "    ⚠️ 没找到 $AC_CONF，退回用 Xcode 账号（可能因登录过期失败）"
+  fi
   xcodebuild -exportArchive \
     -archivePath "$OUT/HuiLedger-iOS.xcarchive" \
     -exportOptionsPlist "$OUT/ExportOptions-upload.plist" \
     -exportPath "$OUT/ios-export" \
     -allowProvisioningUpdates \
+    "${AUTH_ARGS[@]}" \
     | tee "$OUT/ios-upload.log" | grep -E "error|Upload succeeded|EXPORT (SUCCEEDED|FAILED)|Progress" || true
   if grep -qE "EXPORT SUCCEEDED|Upload succeeded" "$OUT/ios-upload.log"; then
     echo "✅ 已上传 build $BUILD_NUMBER。苹果处理大约 5～30 分钟后会出现在 TestFlight。"
+    echo "   上传后记得到 ASC 版本页把「ビルド」选成这个新 build，否则提交的还是旧包。"
   else
     echo "❌ 上传失败，详见 $OUT/ios-upload.log"; exit 1
   fi

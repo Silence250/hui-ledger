@@ -32,7 +32,14 @@ struct HuiLedgerApp: App {
         // 曲线的末点（总资产 / 累计盈亏 / 当日涨跌）必须和顶部「持仓合计」是同一组数：
         // 启动时按现在的持仓校对一遍最新快照（旧版本导入留下重复行、同步来的旧快照都会让它偏）
         StockSnapshotRepair.run(container.mainContext)
+        #if DEBUG
+        // 仅调试用：-noSync YES 时不启动局域网同步，演示库不会被真实数据混进来
+        if !UserDefaults.standard.bool(forKey: "noSync") {
+            SyncService.shared.configure(container: container)
+        }
+        #else
         SyncService.shared.configure(container: container)
+        #endif
         // 美股折日元用的「1 美元 = 多少日元」：每次启动联网更新一次（拿不到就继续用上次的）
         Task { await FxRate.refresh() }
     }

@@ -628,9 +628,9 @@ extension LoanDetailView {
                 StatCell(title: "本期应付利息", value: loan.currentPeriodInterest.map { Fmt.cny($0) } ?? "-",
                          sub: L("这一期要付的，不含已付的"))
             }
-            // 「剩余本金」按「借款明细」每笔的还欠加起来（未还本金 + 剩余需支付利息估算），改一笔这里就变
+            // 「剩余应还」按「借款明细」每笔的还欠加起来（未还本金 + 剩余需支付利息估算），改一笔这里就变
             HStack(alignment: .top) {
-                StatCell(title: "剩余本金", value: Fmt.cny(loan.remainingCNY),
+                StatCell(title: "剩余应还", value: Fmt.cny(loan.remainingCNY),
                          sub: L("%lld 笔在还 · 含剩余利息（估）", active.count))
                 StatCell(title: "其中未还本金", value: loan.principalLeftNow.map { Fmt.cny($0) } ?? "-")
             }
@@ -745,7 +745,7 @@ extension LoanDetailView {
             Text("借款明细")
         } footer: {
             if loan.usesDrawLedger, loan.drawsOwedKnown, !active.isEmpty {
-                Text(L("在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余本金」是同一个数）",
+                Text(L("在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余应还」是同一个数）",
                        active.count, Fmt.cny(loan.drawsPrincipalTotal), Fmt.cny(loan.drawsInterestTotal), Fmt.cny(loan.drawsOwedTotal)))
             } else {
                 Text(L("在还 %lld 笔、已还清 %lld 笔。点一笔看它的总借款、期数、利率和还剩多少（未还本金 ＋ 剩余利息）。", active.count, done.count))
@@ -844,11 +844,11 @@ struct LoanDrawDetailView: View {
                             Text("总期数是从截图里认出来的；如果没认到，就只显示剩余期数。")
                         }
                     }
-                    // 剩余本金 = 「借款明细」里这一笔的「还欠」= 未还本金 + 剩余需支付利息（估算）
+                    // 剩余应还 = 「借款明细」里这一笔的「还欠」= 未还本金 + 剩余需支付利息（估算）
                     Section {
                         if let owed = draw.owedTotal {
                             VStack(alignment: .leading, spacing: 2) {
-                                LabeledContent("剩余本金", value: Fmt.cny(owed))
+                                LabeledContent("剩余应还", value: Fmt.cny(owed))
                                 Text(L("= 未还本金 %@ ＋ 剩余需支付利息（估）%@", Fmt.cny(draw.principalLeft ?? 0), Fmt.cny(draw.interestLeft ?? 0)))
                                     .font(.caption).foregroundStyle(.secondary)
                             }

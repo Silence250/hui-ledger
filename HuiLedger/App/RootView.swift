@@ -54,6 +54,10 @@ struct RootView: View {
         .appChrome()
         #if DEBUG
         .onAppear {
+            // 仅调试用：-demoTab <0|1|3|4> 启动后直接停在某个 tab（录演示视频用）
+            if UserDefaults.standard.object(forKey: "demoTab") != nil {
+                tab = UserDefaults.standard.integer(forKey: "demoTab")
+            }
             DemoData.runIfRequested(context: context)
             DebugSeed.runIfRequested(context: context)
             DebugSeed.runSyncTestEdit(context: context)
@@ -103,6 +107,10 @@ struct RootView: View {
             else { tab = DebugSeed.initialTab }
             #if os(macOS)
             DebugSnapshot.runIfRequested()
+            #endif
+            #if os(iOS)
+            // 仅调试版：-longShot <名字> 把当前页面整页滚下来拼成长图，存 tmp 后退出
+            LongShot.runIfRequested()
             #endif
         }
         #endif

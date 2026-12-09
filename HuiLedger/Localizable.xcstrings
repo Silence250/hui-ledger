@@ -5239,6 +5239,28 @@
         }
       }
     },
+    "剩余应还": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余应还"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り返済額"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still to repay"
+          }
+        }
+      }
+    },
     "剩余期数": {
       "localizations": {
         "zh-Hans": {
@@ -6273,24 +6295,24 @@
         }
       }
     },
-    "在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余本金」是同一个数）": {
+    "在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余应还」是同一个数）": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余本金」是同一个数）"
+            "value": "在还 %lld 笔：未还本金 %@ ＋ 剩余利息（估）%@ ＝ 还欠 %@（和上面「剩余应还」是同一个数）"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "返済中 %lld 件：未返済元本 %@ ＋ 残り利息（概算）%@ ＝ 未払い %@（上の「残元本」と同じ数字）"
+            "value": "返済中 %lld 件：未返済元本 %@ ＋ 残り利息（概算）%@ ＝ 未払い %@（上の「残り返済額」と同じ数字）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld active: principal %@ + interest (est.) %@ = owed %@ (same as \"principal left\" above)"
+            "value": "%lld active: principal %@ + interest (est.) %@ = owed %@ (same as \"still to repay\" above)"
           }
         }
       }
@@ -12790,19 +12812,19 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "汇账本"
+            "value": "家計簿お金管理"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "為替家計簿"
+            "value": "家計簿お金管理"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hui Ledger"
+            "value": "家計簿お金管理"
           }
         }
       }

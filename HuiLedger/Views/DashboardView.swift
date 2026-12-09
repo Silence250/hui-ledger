@@ -178,6 +178,13 @@ struct DashboardView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: export.message)
             #if DEBUG
+            // 仅调试版：-demoSettings YES 启动后直接打开设置页（截图用）
+            .task {
+                if UserDefaults.standard.bool(forKey: "demoSettings") {
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    showSettings = true
+                }
+            }
             // 仅调试版：-testExportUI 打开设置并自动点一次导出，确认会弹「保存到哪」
             .task {
                 if UserDefaults.standard.bool(forKey: "testExportDirect") {
