@@ -124,6 +124,8 @@ struct CreditCardEditView: View {
 
     private func save() {
         let target: CreditCard
+        let previousDue = card?.dueDate
+        let wasPaid = card?.isPaid ?? false
         if let c = card {
             target = c
         } else {
@@ -137,9 +139,13 @@ struct CreditCardEditView: View {
         target.dueDate = dueDate
         target.minimumCNY = hasMinimum ? minimum : -1
         target.isPaid = isPaid
-        target.paidDate = isPaid ? Date() : .distantPast
+        // 本来就是已还的，保留原来的还款日；新标已还的记今天
+        if !(isPaid && wasPaid && target.paidDate > .distantPast) {
+            target.paidDate = isPaid ? Date() : .distantPast
+        }
         target.note = note
         target.source = card == nil ? "manual" : target.source
+        target.syncPaymentRecord(context: context, previousDue: previousDue)
         try? context.save()
         dismiss()
     }
@@ -280,12 +286,17 @@ struct CreditCardImportView: View {
             let key = c.bank + "#" + c.last4
             if let old = byKey[key] {
                 let changed = abs(old.amountCNY - c.amountCNY) > 0.005 || c.dueDate.map { abs($0.timeIntervalSince(old.dueDate)) > 86400 } == true
+                let prevPaymentUID = old.paymentUID()
                 old.bank = c.bank
                 old.amountCNY = c.amountCNY
                 if let d = c.dueDate { old.dueDate = d }
                 old.minimumCNY = c.minimumCNY
                 old.source = "screenshot"
-                if changed { old.isPaid = false; old.paidDate = .distantPast }   // 新一期账单来了，重新算未还
+                if changed {
+                    old.isPaid = false; old.paidDate = .distantPast   // 新一期账单来了，重新算未还
+                    // 还是同一期（只是金额更新了）：这一期的还款记录跟着撤掉；换了新一期的，旧一期的还款记录留着当历史
+                    if old.paymentUID() == prevPaymentUID { old.syncPaymentRecord(context: context) }
+                }
                 updated += 1
             } else {
                 let card = CreditCard(bank: c.bank, last4: c.last4, amountCNY: c.amountCNY,

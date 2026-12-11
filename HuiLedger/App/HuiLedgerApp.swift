@@ -6,7 +6,7 @@ struct HuiLedgerApp: App {
     let container: ModelContainer = {
         let schema = Schema([Exchange.self, Loan.self, Repayment.self, LedgerEntry.self, LoanDraw.self, LoanDue.self, Tombstone.self,
                              Stock.self, StockSnapshot.self, StockSnapshotLine.self, Dividend.self, RealizedPL.self,
-                             CashFlow.self, CreditCard.self])
+                             CashFlow.self, CreditCard.self, CardPayment.self])
         // cloudKitDatabase 默认 .automatic：开了 iCloud 能力后会自动同步 iPhone 和 Mac，没开就只存本机
         var config = ModelConfiguration(schema: schema)
         #if DEBUG

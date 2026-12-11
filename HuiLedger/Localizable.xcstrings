@@ -4953,6 +4953,28 @@
         }
       }
     },
+    "删除这笔信用卡还款记录？": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这笔信用卡还款记录？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このカード返済記録を削除しますか？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this card payment?"
+          }
+        }
+      }
+    },
     "删除这笔借款": {
       "localizations": {
         "zh-Hans": {
@@ -17199,24 +17221,24 @@
         }
       }
     },
-    "这一年每个月实际还了多少（含本月已经还的）。以后每个月要还多少，看「按借款」里的「接下来每月要还」。": {
+    "这一年每个月实际还了多少（含本月已经还的），借款和信用卡都算。信用卡在「按借款」里标「本期已还」时自动记一笔。以后每个月要还多少，看「按借款」里的「接下来每月要还」。": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这一年每个月实际还了多少（含本月已经还的）。以后每个月要还多少，看「按借款」里的「接下来每月要还」。"
+            "value": "这一年每个月实际还了多少（含本月已经还的），借款和信用卡都算。信用卡在「按借款」里标「本期已还」时自动记一笔。以后每个月要还多少，看「按借款」里的「接下来每月要还」。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この年に実際に返済した月ごとの金額です（今月すでに返済した分を含む）。今後の毎月の返済額は「借入別」の「今後の月別返済額」を見てください。"
+            "value": "この年の毎月実際に返済した額（今月の返済済み分を含む）。借入もクレジットカードも含みます。カードは「借入別」で「今期返済済み」にすると自動で 1 件記録されます。今後の毎月の返済額は「借入別」の「今後の毎月の返済」を見てください。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What you actually repaid each month this year (including what's already repaid this month). For what's still to come, see “Coming months” on the by-loan page."
+            "value": "What you actually repaid each month this year (including this month so far), loans and credit cards together. A card payment is recorded automatically when you mark its bill paid under \"By loan\". For upcoming amounts, see \"Due in the coming months\" under \"By loan\"."
           }
         }
       }

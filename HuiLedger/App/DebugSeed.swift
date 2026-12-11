@@ -958,6 +958,56 @@ enum DebugSeed {
     }
 
     /// 仅调试版：-testLoanAudit YES 按真实库把四类借款的口径逐项打出来（核对用）
+    /// 仅调试版：-testLiveQuote YES 联网取一次股价，打印每只的现价 / 前日收盘 / 今日涨跌和合计后退出
+    @MainActor static func runLiveQuoteTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testLiveQuote") else { return }
+        Task { @MainActor in
+            let n = await LiveQuote.refresh(context: context)
+            print("LIVE 更新 \(n) 只 fresh=\(LiveQuote.isFresh)")
+            let all = ((try? context.fetch(FetchDescriptor<Stock>())) ?? []).filter { !$0.isClosed && $0.shares > 0 }
+            for s in all {
+                print("LIVE \(s.code.isEmpty ? s.name.prefix(12) : Substring(s.code)) 现价=\(s.price) 前日=\(s.prevPrice) 今日=\(s.dayChangeNative.rounded(to: 2)) \(s.currency) 知道=\(s.dayChangeKnown) 盈亏=\(s.profitNative.rounded(to: 2))")
+            }
+            let jpy = all.filter { $0.currency != "USD" }, usd = all.filter { $0.currency == "USD" }
+            print("LIVE 日元 今日=\(jpy.reduce(0) { $0 + $1.dayChangeNative }.rounded(to: 2)) 盈亏=\(jpy.reduce(0) { $0 + $1.profitNative }.rounded(to: 2)) 显示=\(StockHomeView.todayKnown(jpy))")
+            print("LIVE 美元 今日=\(usd.reduce(0) { $0 + $1.dayChangeNative }.rounded(to: 2)) 盈亏=\(usd.reduce(0) { $0 + $1.profitNative }.rounded(to: 2)) 显示=\(StockHomeView.todayKnown(usd))")
+            exit(0)
+        }
+    }
+
+    /// 仅调试版：-testCardPay YES 模拟信用卡标已还 / 改未还 / 新账单覆盖，打印「按月份」本月的结果后退出
+    @MainActor static func runCardPayTest(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testCardPay") else { return }
+        func dump(_ tag: String) {
+            let reps = (try? context.fetch(FetchDescriptor<Repayment>())) ?? []
+            let cps = (try? context.fetch(FetchDescriptor<CardPayment>())) ?? []
+            let b = RepaymentsByMonthPage.historyBlocks(reps, cards: cps).first
+            print("CARDPAY [\(tag)] 记录\(cps.count)条 本月合计=\(b?.total ?? 0) 笔数=\(b?.count ?? 0)")
+            for e in b?.entries ?? [] {
+                switch e.kind {
+                case .card(let p): print("CARDPAY    卡 \(p.title) \(Fmt.day(p.date)) \(p.amountCNY)")
+                case .group(let g): print("CARDPAY    借 \(g.items[0].loan?.name ?? "-") \(Fmt.day(g.items[0].date)) \(g.total)")
+                }
+            }
+        }
+        let cards = (try? context.fetch(FetchDescriptor<CreditCard>())) ?? []
+        guard let a = cards.first(where: { $0.bank == "民生银行" }), let b = cards.first(where: { $0.bank == "中信银行" }) else { exit(1) }
+        dump("开始")
+        for c in [a, b] { c.isPaid = true; c.paidDate = Date(); c.syncPaymentRecord(context: context) }
+        try? context.save(); dump("两张标已还")
+        a.isPaid = true; a.syncPaymentRecord(context: context); try? context.save(); dump("再标一次（不应重复）")
+        b.isPaid = false; b.paidDate = .distantPast; b.syncPaymentRecord(context: context); try? context.save(); dump("中信改回未还")
+        // 民生下一期账单导进来：旧一期的还款记录要留着
+        _ = CreditCardImportView.commit(context: context, cards: [CreditCardParser.Card(bank: "民生银行", last4: a.last4, amountCNY: 999, dueDate: Calendar.current.date(byAdding: .month, value: 1, to: a.dueDate))])
+        try? context.save(); dump("民生新账单导入后")
+        // 同步 / 备份往返
+        if let snap = try? SyncStore.snapshot(context, deviceID: "t", deviceName: "t"),
+           let data = try? JSONEncoder().encode(snap), let back = try? JSONDecoder().decode(SyncSnapshot.self, from: data) {
+            print("CARDPAY 快照往返 cardPayments=\(back.cardPayments?.count ?? -1)")
+        }
+        exit(0)
+    }
+
     @MainActor static func runLoanAudit(context: ModelContext) {
         guard UserDefaults.standard.bool(forKey: "testLoanAudit") else { return }
         func f(_ v: Double?) -> String { v.map { String(format: "%.2f", $0) } ?? "nil" }

@@ -41,6 +41,11 @@ struct CreditCardDTO: SyncDTO {
     var minimumCNY: Double?, isPaid: Bool, paidDate: Date?, note: String, source: String, createdAt: Date
 }
 
+struct CardPaymentDTO: SyncDTO {
+    var uid: String, updatedAt: Date
+    var date: Date, amountCNY: Double, bank: String, last4: String, dueDate: Date, note: String
+}
+
 struct LoanDTO: SyncDTO {
     var uid: String, updatedAt: Date
     var name: String, lender: String, principalCNY: Double, monthlyCNY: Double, dueDay: Int
@@ -140,6 +145,24 @@ struct SyncSnapshot: Codable {
     var realizedPLs: [RealizedPLDTO]? = nil   // 已实现损益（更新版本加的）
     var cashFlows: [CashFlowDTO]? = nil       // 入金 / 出金（更新版本加的）
     var creditCards: [CreditCardDTO]? = nil   // 信用卡账单（更新版本加的）
+    var cardPayments: [CardPaymentDTO]? = nil // 信用卡还款记录（0.36 加的）
+}
+
+extension CardPayment: SyncModel {
+    static var kind: String { "CardPayment" }
+    var dto: CardPaymentDTO {
+        .init(uid: uid, updatedAt: updatedAt, date: date, amountCNY: amountCNY, bank: bank, last4: last4,
+              dueDate: dueDate, note: note)
+    }
+    func apply(_ d: CardPaymentDTO, env: MergeEnv) {
+        date = d.date; amountCNY = d.amountCNY; bank = d.bank; last4 = d.last4; dueDate = d.dueDate; note = d.note
+        uid = d.uid; updatedAt = d.updatedAt
+    }
+    static func make(_ d: CardPaymentDTO, env: MergeEnv) -> CardPayment {
+        let x = CardPayment(date: d.date, amountCNY: d.amountCNY, bank: d.bank, last4: d.last4)
+        x.apply(d, env: env)
+        return x
+    }
 }
 
 extension CreditCard: SyncModel {
@@ -445,6 +468,7 @@ enum SyncStore {
         fill(Dividend.self) { "dividend:\($0.codeKey):\(StockSnapshot.dayKey($0.recordDate))" }
         fill(RealizedPL.self) { _ in UUID().uuidString }
         fill(CreditCard.self) { _ in UUID().uuidString }
+        fill(CardPayment.self) { _ in UUID().uuidString }
         if ctx.hasChanges { try? ctx.save() }
     }
 
@@ -463,7 +487,8 @@ enum SyncStore {
             dividends: try ctx.fetch(FetchDescriptor<Dividend>()).map(\.dto),
             realizedPLs: try ctx.fetch(FetchDescriptor<RealizedPL>()).map(\.dto),
             cashFlows: try ctx.fetch(FetchDescriptor<CashFlow>()).map(\.dto),
-            creditCards: try ctx.fetch(FetchDescriptor<CreditCard>()).map(\.dto))
+            creditCards: try ctx.fetch(FetchDescriptor<CreditCard>()).map(\.dto),
+            cardPayments: try ctx.fetch(FetchDescriptor<CardPayment>()).map(\.dto))
     }
 
     /// 把对方的快照合并进本机，返回有变化的条数
@@ -552,6 +577,7 @@ enum SyncStore {
         try run(LoanDraw.self, s.draws ?? [])
         try run(LoanDue.self, s.dues ?? [])
         try run(CreditCard.self, s.creditCards ?? [])
+        try run(CardPayment.self, s.cardPayments ?? [])
         try run(Exchange.self, s.exchanges)
         try run(LedgerEntry.self, s.ledger)
 

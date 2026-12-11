@@ -30,6 +30,8 @@ struct StockHomeView: View {
     // 联网自动更新到的「1 美元 = 多少日元」（读它顺便让界面在更新后刷新）
     @AppStorage("usdJpyRate.v1") private var liveUSDJPY = 0.0
     @AppStorage("usdJpyRateDate.v1") private var liveUSDJPYDate = 0.0
+    // 上次联网取到股价的时间（取到后界面跟着刷新）
+    @AppStorage("liveQuoteOK.v1") private var liveQuoteOK = 0.0
 
     @State private var showImport = false
     @State private var showDivPlan = false
@@ -86,6 +88,14 @@ struct StockHomeView: View {
     private var jpyValue: Double { jpyStocks.reduce(0) { $0 + $1.marketValueNative } }
     private var jpyProfit: Double { jpyStocks.reduce(0) { $0 + $1.profitNative } }
     private var jpyToday: Double { jpyStocks.reduce(0) { $0 + $1.dayChangeNative } }
+    /// 日股都知道今日涨跌了才显示合计（基金没有行情代码，不卡它）；否则显示「—」
+    private var jpyTodayKnown: Bool { Self.todayKnown(jpyStocks) }
+    private var usdTodayKnown: Bool { Self.todayKnown(usdStocks) }
+    static func todayKnown(_ list: [Stock]) -> Bool {
+        let quoted = list.filter { $0.market != "FUND" }
+        if quoted.isEmpty { return list.contains(where: \.dayChangeKnown) }
+        return quoted.allSatisfy(\.dayChangeKnown)
+    }
     private var jpyCost: Double { jpyStocks.reduce(0) { $0 + $1.costNative } }
     private var jpyGain: Double { jpyStocks.filter { $0.profitNative > 0 }.reduce(0) { $0 + $1.profitNative } }
     private var jpyLoss: Double { jpyStocks.filter { $0.profitNative < 0 }.reduce(0) { $0 + $1.profitNative } }
@@ -148,6 +158,9 @@ struct StockHomeView: View {
             .background(Color.appBackground)
             .navigationTitle("股票")
             .appChrome()
+            // 打开股票页就联网取最新股价和前日收盘（下拉也能刷新）；取不到就保留上次的价格
+            .task { await LiveQuote.refresh(context: context) }
+            .refreshable { await LiveQuote.refresh(context: context) }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -226,12 +239,13 @@ struct StockHomeView: View {
 
                 HStack(spacing: 8) {
                     if showJpy {
-                        Text("今日 \(Fmt.signedYen(jpyToday))")
-                            .font(.callout).foregroundStyle(StockColor.of(jpyToday))
+                        Text("今日 \(jpyTodayKnown ? Fmt.signedYen(jpyToday) : "—")")
+                            .font(.callout).foregroundStyle(jpyTodayKnown ? StockColor.of(jpyToday) : .secondary)
                     }
                     if hasUSD {
-                        Text(showJpy ? Fmt.signedUSD(usdToday) : "今日 \(Fmt.signedUSD(usdToday))")
-                            .font(.callout).foregroundStyle(StockColor.of(usdToday))
+                        let usdText = usdTodayKnown ? Fmt.signedUSD(usdToday) : "—"
+                        Text(showJpy ? usdText : "今日 \(usdText)")
+                            .font(.callout).foregroundStyle(usdTodayKnown ? StockColor.of(usdToday) : .secondary)
                     }
                 }
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
@@ -733,9 +747,9 @@ struct StockDetailView: View {
                             .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     HStack(spacing: 10) {
-                        Text("今日 \(Fmt.signedNative(stock.dayChangeNative, stock.currency))")
-                            .foregroundStyle(StockColor.of(stock.dayChangeNative))
-                        Text(Fmt.pct(stock.dayChangePct))
+                        Text("今日 \(stock.dayChangeKnown ? Fmt.signedNative(stock.dayChangeNative, stock.currency) : "—")")
+                            .foregroundStyle(stock.dayChangeKnown ? StockColor.of(stock.dayChangeNative) : .secondary)
+                        if stock.dayChangeKnown { Text(Fmt.pct(stock.dayChangePct)) }
                     }
                     .font(.caption).monospacedDigit()
                 }

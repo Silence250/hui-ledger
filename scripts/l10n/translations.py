@@ -437,6 +437,8 @@ T.update({
     "「还欠多少」以平台显示的为准，保存后会记下今天的日期；以后再截一张更新就行。": ("「残り」はサービス側の表示どおりに記録し、今日の日付も保存します。後でまたスクショを読み込めば更新されます。", "The remaining balance is taken as shown by the lender and stamped with today's date. Import a new screenshot later to update it."),
     "下一期要还合计": ("次回返済の合計", "Next payments total"),
 "本月要还合计": ("今月の返済合計", "This month's total"),
+"这一年每个月实际还了多少（含本月已经还的），借款和信用卡都算。信用卡在「按借款」里标「本期已还」时自动记一笔。以后每个月要还多少，看「按借款」里的「接下来每月要还」。": ("この年の毎月実際に返済した額（今月の返済済み分を含む）。借入もクレジットカードも含みます。カードは「借入別」で「今期返済済み」にすると自動で 1 件記録されます。今後の毎月の返済額は「借入別」の「今後の毎月の返済」を見てください。", "What you actually repaid each month this year (including this month so far), loans and credit cards together. A card payment is recorded automatically when you mark its bill paid under \"By loan\". For upcoming amounts, see \"Due in the coming months\" under \"By loan\"."),
+"删除这笔信用卡还款记录？": ("このカード返済記録を削除しますか？", "Delete this card payment?"),
 "不管借款、信用卡还是固定每月要还的钱，全都算进来，是这个月应还的总额：已经还了的（标「已还」）和还没还的都算。还款日已过、但 App 里还没有还款记录的标「待确认」，也算在合计里。没有逐期计划的按「每月要还」和还款日估算，标「估算」。已经还了的信用卡只列出来、不算在合计里。": ("借入・クレジットカード・毎月定額の返済など、すべてを含む今月の返済総額です。返済済み（「返済済み」表示）も未返済も含みます。返済日を過ぎたのにアプリに返済記録がないものは「未確認」と表示し、合計に含めます。予定のないものは毎月の返済額と返済日から見積もり「概算」と表示します。支払い済みのカードは表示だけで合計には入れません。", "Everything due this month — loans, credit cards and fixed monthly payments — both paid (marked “paid”) and unpaid. Past due dates with no repayment recorded in the app are marked “to confirm” and still counted. Items without a schedule are estimated from the monthly amount and due day, marked “est.”. Cards already paid are listed but not counted."),
     "从截图导入": ("スクショから取り込み", "Imported from screenshots"),
     "估算利息": ("推定利息", "Estimated interest"),

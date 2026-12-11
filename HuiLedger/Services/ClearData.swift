@@ -18,6 +18,7 @@ enum ClearData {
         var due = 0
         var repayment = 0
         var card = 0
+        var cardPayment = 0
         var ledger = 0
         var stock = 0
         var snapshot = 0
@@ -27,7 +28,7 @@ enum ClearData {
 
         /// 总条数（持仓快照里的每只明细也算进去了，和「数据库里有多少条」对得上）
         var total: Int {
-            exchange + loan + draw + due + repayment + card + ledger
+            exchange + loan + draw + due + repayment + card + cardPayment + ledger
             + stock + snapshot + dividend + realized + cashFlow
         }
         var isEmpty: Bool { total == 0 }
@@ -42,6 +43,7 @@ enum ClearData {
         c.due = n(LoanDue.self)
         c.repayment = n(Repayment.self)
         c.card = n(CreditCard.self)
+        c.cardPayment = n(CardPayment.self)
         c.ledger = n(LedgerEntry.self)
         c.stock = n(Stock.self)
         c.snapshot = n(StockSnapshot.self)
@@ -75,6 +77,7 @@ enum ClearData {
         del(Loan.self)
         // 其余独立表
         del(CreditCard.self)
+        del(CardPayment.self)
         del(Exchange.self)
         del(LedgerEntry.self)
         del(Dividend.self)

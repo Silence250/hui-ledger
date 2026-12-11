@@ -8,8 +8,14 @@
   "mac": "install",
   "encryption": false,
   "lastUpload": {
-    "build": "202612100752",
-    "version": "0.34",
-    "at": "2026-12-10T07:55:23"
+    "build": "202612111123",
+    "version": "0.36",
+    "at": "2026-12-11T11:26:51"
+  },
+  "lastSubmit": {
+    "version": "0.36",
+    "build": "202612111123",
+    "commit": "e55a65925a76172d9fcc750a9993d639fe4577b3",
+    "at": "2026-12-11T16:07:35"
   }
 }

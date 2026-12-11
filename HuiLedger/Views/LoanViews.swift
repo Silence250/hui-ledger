@@ -216,6 +216,7 @@ private struct LoansPage: View {
     private func togglePaid(_ c: CreditCard) {
         c.isPaid.toggle()
         c.paidDate = c.isPaid ? Date() : .distantPast
+        c.syncPaymentRecord(context: context)   // 记下 / 删掉这一期的信用卡还款（「按月份」统计用）
         try? context.save()
     }
 
@@ -236,6 +237,8 @@ private struct LoansPage: View {
 struct RepaymentsByMonthPage: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Repayment.date, order: .reverse) private var repayments: [Repayment]
+    @Query(sort: \CardPayment.date, order: .reverse) private var cardPayments: [CardPayment]
+    @State private var pendingCardDelete: CardPayment?
     @State private var editing: Repayment?
     @State private var pendingDelete: Repayment?
     /// nil = 还没选过，用「有记录的最新年份」
@@ -243,7 +246,7 @@ struct RepaymentsByMonthPage: View {
 
     var body: some View {
         let cal = Calendar.current
-        let history = Self.historyBlocks(repayments)
+        let history = Self.historyBlocks(repayments, cards: cardPayments)
         let years = Self.years(history)
         let currentYear = cal.component(.year, from: Date())
         let year = pickedYear ?? years.first ?? currentYear
@@ -270,12 +273,22 @@ struct RepaymentsByMonthPage: View {
                         StatCell(title: "笔数", value: "\(count)")
                     }
                 } footer: {
-                    Text("这一年每个月实际还了多少（含本月已经还的）。以后每个月要还多少，看「按借款」里的「接下来每月要还」。")
+                    Text("这一年每个月实际还了多少（含本月已经还的），借款和信用卡都算。信用卡在「按借款」里标「本期已还」时自动记一笔。以后每个月要还多少，看「按借款」里的「接下来每月要还」。")
                 }
 
                 ForEach(blocks, id: \.month) { block in
                     Section {
-                        ForEach(block.groups) { g in
+                        ForEach(block.entries) { e in
+                          switch e.kind {
+                          case .card(let p):
+                            cardRow(p)
+                                .contextMenu {
+                                    Button(role: .destructive) { pendingCardDelete = p } label: { Label("删除", systemImage: "trash") }
+                                }
+                                .swipeActions {
+                                    Button(role: .destructive) { context.delete(p) } label: { Label("删除", systemImage: "trash") }
+                                }
+                          case .group(let g):
                             if g.items.count > 1 {
                                 DisclosureGroup {
                                     ForEach(g.items) { r in
@@ -296,6 +309,7 @@ struct RepaymentsByMonthPage: View {
                                         Button(role: .destructive) { context.delete(g.items[0]) } label: { Label("删除", systemImage: "trash") }
                                     }
                             }
+                          }
                         }
                     } header: {
                         HStack {
@@ -320,6 +334,26 @@ struct RepaymentsByMonthPage: View {
         .deleteConfirm(Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             if let r = pendingDelete { context.delete(r) }
         }
+        .deleteConfirm(Binding(get: { pendingCardDelete != nil }, set: { if !$0 { pendingCardDelete = nil } }),
+                       title: "删除这笔信用卡还款记录？") {
+            if let p = pendingCardDelete { context.delete(p) }
+        }
+    }
+
+    private func cardRow(_ p: CardPayment) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: "creditcard").font(.caption).foregroundStyle(.secondary)
+                    Text(L("信用卡 %@", p.title))
+                }
+                Text(p.date.formatted(Date.FormatStyle(locale: L10n.locale).month().day()))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(Fmt.cny(p.amountCNY)).monospacedDigit()
+        }
+        .contentShape(Rectangle())
     }
 
     // MARK: 预计算
@@ -331,16 +365,31 @@ struct RepaymentsByMonthPage: View {
         var total: Double
     }
 
+    /// 一个月里的一行：借款还款（同一天同一笔借款合成一组）或一笔信用卡还款，按日期排在一起
+    struct Entry: Identifiable {
+        enum Kind { case group(Group), card(CardPayment) }
+        var id: String
+        var date: Date
+        var kind: Kind
+    }
+
     struct MonthBlock: Identifiable {
         var id: Date { month }
         var month: Date
         var groups: [Group]
+        var cards: [CardPayment] = []
         var total: Double
         var count: Int
+        /// 借款和信用卡按日期排好的行
+        var entries: [Entry] {
+            let a = groups.map { Entry(id: "g:" + $0.id, date: $0.items[0].date, kind: .group($0)) }
+            let b = cards.map { Entry(id: "c:" + $0.uid, date: $0.date, kind: .card($0)) }
+            return (a + b).sorted { $0.date < $1.date }
+        }
     }
 
     /// 已经发生过的月份（含本月），从近到远。一次遍历算完，不在 body 里反复重算。
-    static func historyBlocks(_ reps: [Repayment], now: Date = Date()) -> [MonthBlock] {
+    static func historyBlocks(_ reps: [Repayment], cards: [CardPayment] = [], now: Date = Date()) -> [MonthBlock] {
         let cal = Calendar.current
         let thisMonth = Stats.monthStart(now)
         let nextMonth = cal.date(byAdding: .month, value: 1, to: thisMonth) ?? thisMonth
@@ -351,8 +400,16 @@ struct RepaymentsByMonthPage: View {
             if byMonth[m] == nil { order.append(m); byMonth[m] = [] }
             byMonth[m]!.append(r)
         }
+        // 信用卡还款按还款那天归到月份
+        var cardsByMonth: [Date: [CardPayment]] = [:]
+        for p in cards where p.date < nextMonth {
+            let m = Stats.monthStart(p.date)
+            if byMonth[m] == nil { order.append(m); byMonth[m] = [] }
+            cardsByMonth[m, default: []].append(p)
+        }
         return order.sorted(by: >).map { m in
             let items = byMonth[m]!
+            let monthCards = cardsByMonth[m] ?? []
             var gOrder: [String] = []
             var gMap: [String: [Repayment]] = [:]
             for r in items.sorted(by: { $0.date < $1.date }) {
@@ -365,8 +422,9 @@ struct RepaymentsByMonthPage: View {
                 let list = gMap[k]!
                 return Group(id: k, items: list, total: list.reduce(0) { $0 + $1.amountCNY })
             }
-            return MonthBlock(month: m, groups: groups,
-                              total: items.reduce(0) { $0 + $1.amountCNY }, count: items.count)
+            return MonthBlock(month: m, groups: groups, cards: monthCards,
+                              total: items.reduce(0) { $0 + $1.amountCNY } + monthCards.reduce(0) { $0 + $1.amountCNY },
+                              count: items.count + monthCards.count)
         }
     }
 

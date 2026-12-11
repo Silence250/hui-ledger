@@ -617,6 +617,61 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
         Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()),
                                         to: Calendar.current.startOfDay(for: dueDate)).day ?? 0
     }
+
+    /// 这一期账单对应的还款记录 uid：同一张卡、同一个到期日只有一条（两台设备各标一次也不会变两笔）
+    func paymentUID(due: Date? = nil) -> String {
+        "cardpay:\(key):\(StockSnapshot.dayKey(due ?? dueDate))"
+    }
+
+    /// 标「已还」/「未还」之后调用：已还 → 记一笔信用卡还款（「按月份」页统计用）；未还 → 删掉这一期的那笔。
+    /// `previousDue`：改了到期日的话，把旧到期日那一笔也删掉，免得一期账单留两笔
+    func syncPaymentRecord(context: ModelContext, previousDue: Date? = nil) {
+        let all = (try? context.fetch(FetchDescriptor<CardPayment>())) ?? []
+        if let p = previousDue, paymentUID(due: p) != paymentUID() {
+            for x in all where x.uid == paymentUID(due: p) { context.delete(x) }
+        }
+        let uid = paymentUID()
+        let existing = all.first { $0.uid == uid }
+        if isPaid, amountCNY > 0 {
+            let x = existing ?? {
+                let n = CardPayment(date: paidDate > .distantPast ? paidDate : Date(), amountCNY: amountCNY,
+                                    bank: bank, last4: last4)
+                n.uid = uid
+                context.insert(n)
+                return n
+            }()
+            x.amountCNY = amountCNY
+            x.dueDate = dueDate
+            x.bank = bank
+            x.last4 = last4
+            if paidDate > .distantPast { x.date = paidDate }
+        } else if let x = existing {
+            context.delete(x)
+        }
+    }
+}
+
+/// 一笔信用卡还款（标「本期已还」时自动记下）。
+/// 信用卡本身只存「本期账单」，下个月新账单进来就覆盖了；还款历史存在这里，「按月份」页按月统计。
+@Model final class CardPayment {
+    var date: Date = Date()          // 还款那天
+    var amountCNY: Double = 0
+    var bank: String = ""
+    var last4: String = ""
+    var dueDate: Date = Date()       // 是哪一期账单（到期日）
+    var note: String = ""
+    var uid: String = ""
+    var updatedAt: Date = Date()
+
+    init(date: Date, amountCNY: Double, bank: String, last4: String) {
+        self.date = date
+        self.amountCNY = amountCNY
+        self.bank = bank
+        self.last4 = last4
+        self.uid = UUID().uuidString
+    }
+
+    var title: String { last4.isEmpty ? bank : L("%@ %@", bank, last4) }
 }
 
 /// 日常记账（替代随手记）
@@ -726,6 +781,12 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
         if dayChangeJPY != 0 { return dayChangeJPY }
         if prevPrice > 0 { return (price - prevPrice) * shares * shareScale * fx }
         return 0
+    }
+    /// 今日涨跌是不是真的知道：券商给了前日比，或者最近联网取到了前日收盘价
+    /// （以前都不知道时显示成 0，合计只剩基金的一两円，看起来像「一直涨 1 块」）
+    var dayChangeKnown: Bool {
+        if dayChangeJPY != 0 { return true }
+        return prevPrice > 0 && (market == "FUND" || LiveQuote.isFresh)
     }
     /// 今天的涨跌百分比
     var dayChangePct: Double {

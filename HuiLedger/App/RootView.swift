@@ -87,6 +87,8 @@ struct RootView: View {
             DebugSeed.runDrawCutTest(context: context)
             DebugSeed.runDrawDetailDump(context: context)
             DebugSeed.runPeriodsTest(context: context)
+            DebugSeed.runLiveQuoteTest(context: context)
+            DebugSeed.runCardPayTest(context: context)
             DebugSeed.runLoanAudit(context: context)
             DebugSeed.runClearDataTest(context: context)
             DebugSeed.runRestoreShieldTest(context: context)
