@@ -11,8 +11,8 @@ import UIKit
 /// - 发现：Bonjour（_huiledger._tcp）
 /// - 安全：只有配对过的设备能连上。连接用 TLS-PSK 加密，密钥是配对时交换的 32 字节随机数。
 /// - 配对：一台显示 6 位配对码（用它临时加密一个配对连接），另一台输入后，从前者那里拿到同步密钥。
-/// - 同步：发起方先发自己的全部数据（压缩后的 JSON），对方合并后回传自己的全部数据，发起方再合并。
-///   两台设备都开着时，deviceID 小的一方负责发起，避免同时互连。
+/// - 同步（0.38 起）：不再自动合并。先向对方要一份数据，逐条对比出「变化一览」给用户看，
+///   用户勾选后，把勾上的部分做成两份精简快照：一份发给对方执行，一份本机执行。
 @MainActor
 final class SyncService: ObservableObject {
     static let shared = SyncService()
@@ -92,7 +92,7 @@ final class SyncService: ObservableObject {
             let manual = UserDefaults.standard.bool(forKey: "debugSyncManual")
             Task { while true {
                 try? await Task.sleep(nanoseconds: UInt64(t * 1_000_000_000))
-                await syncNow(manual: manual)
+                _ = manual; await preview(popup: false)
             } }
         }
         if let c = UserDefaults.standard.string(forKey: "debugPairWith") { pair(code: c) }
@@ -150,117 +150,244 @@ final class SyncService: ObservableObject {
             if !syncing { status = L("正在寻找同一 Wi-Fi 下的设备…") }
         } else {
             // 不管是不是刚发现的都要同步：对方可能刚从后台回来，但它那边不会再触发一次
-            scheduleSync(after: isNew ? 0.8 : 1.5)
+            scheduleSync(after: isNew ? 0.8 : 1.5, popup: isNew)
         }
     }
 
-    // MARK: 同步
+    // MARK: 同步（0.38 起：先看变化一览，用户确认后才执行）
 
-    /// 稍后同步一次（短时间内多次调用只同步一次）
-    func scheduleSync(after seconds: Double) {
+    /// 两台设备之间传的消息。0.37 以前直接传快照、收到就合并；现在多一层「要做什么」
+    struct SyncMessage: Codable {
+        var v: Int = 2
+        var mode: String                 // preview：请把你的数据给我看 / snapshot：这是我的数据 / apply：按我的选择执行 / done：执行完了
+        var snapshot: SyncSnapshot? = nil
+        var from: String? = nil
+        var lines: [String]? = nil       // apply：对方这边会改的内容（给对方看）
+        var deleted: [String]? = nil
+        var changed: Int? = nil
+        var error: String? = nil
+    }
+
+    /// 最新一次对比的结果（nil = 两边一致或还没比过）
+    @Published private(set) var diff: SyncDiffResult?
+    /// 弹出变化一览
+    @Published var showDiff = false
+    /// 对方确认了一次同步、本机照做了：弹个提示
+    @Published var notice: SyncLogEntry?
+    /// 能弹出「同步前确认」的界面，按出现顺序排；只有最后一个（最上层）负责弹
+    @Published private(set) var hosts: [UUID] = []
+    var topHost: UUID? { hosts.last }
+    func pushHost(_ id: UUID) { hosts.removeAll { $0 == id }; hosts.append(id) }
+    func popHost(_ id: UUID) { hosts.removeAll { $0 == id } }
+    /// 用户上次「先不同步」时那批变化，一样的就不再自动弹
+    private var dismissedIDs: Set<String> = []
+
+    /// 稍后对比一次（短时间内多次调用只比一次）。只读，不改任何数据。
+    /// popup：有差异时是否自动弹出一览（发现设备、回到前台时弹；本机改了数据之后只更新提示，不弹）
+    func scheduleSync(after seconds: Double, popup: Bool = false) {
         guard isPaired else { return }
         pending?.cancel()
+        let wantPopup = popup || pendingPopup
+        pendingPopup = wantPopup
         pending = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            await self?.autoSync()
+            guard !Task.isCancelled, let self else { return }
+            self.pendingPopup = false
+            await self.preview(popup: wantPopup)
         }
     }
+    private var pendingPopup = false
 
-    /// 自动同步：发现设备、回到前台、本机数据改动后都会走这里。
-    /// 两台都开着时会互相「抢着」发起，所以约定 ID 小的一方先发起；大的一方等两秒还没动静就自己发起
-    /// （对方可能在后台、或者它那边没触发同步），这样谁先动都能很快同步上。
-    private func autoSync() async {
-        guard isPaired, !peers.isEmpty, !syncing else { return }
-        if Date().timeIntervalSince(lastAutoSync) < 1.5 { return }   // 刚同步过就别重复
-        lastAutoSync = Date()
-        if peers.contains(where: { shortID < $0.id }) {
-            await syncNow(manual: false)
-        } else {
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            guard !syncing, Date().timeIntervalSince(lastSync ?? .distantPast) > 3 else { return }
-            await syncNow(manual: true, automatic: true)
-        }
-    }
-
-    private var lastAutoSync = Date.distantPast
-    /// 自动发起的同步失败后重试次数（网络刚连上时第一次常常连不上）
-    private var autoRetry = 0
-
-    /// 和找到的设备同步。自动触发时只由 deviceID 较小的一方发起；手动点按钮时总是发起。
+    /// 设置页「检查差异」按钮
     func syncNow(manual: Bool = true, automatic: Bool = false) async {
+        dismissedIDs = []
+        await preview(popup: true)
+    }
+
+    /// 拿对方的数据来比一比（不改任何一边）
+    func preview(popup: Bool) async {
         guard let key = syncKey, let ctx = container?.mainContext, !syncing else {
-            Self.log("syncNow skipped paired=\(syncKey != nil) container=\(container != nil) syncing=\(syncing)")
+            Self.log("preview skipped paired=\(syncKey != nil) syncing=\(syncing)")
             return
         }
-        let targets = manual ? peers : peers.filter { shortID < $0.id }
-        Self.log("syncNow manual=\(manual) targets=\(targets.count)")
-        guard !targets.isEmpty else {
-            if manual { status = peers.isEmpty ? L("没有找到其他设备。请确认两台设备连着同一个 Wi-Fi，并且都打开了汇账本。") : status }
+        guard let p = peers.first else {
+            if popup { status = L("没有找到其他设备。请确认两台设备连着同一个 Wi-Fi，并且都打开了汇账本。") }
             return
         }
         syncing = true
-        defer { syncing = false; lastAutoSync = Date() }
-        var done = 0
-        var firstError: String?
-        for p in targets {
-            status = L("正在和「%@」同步…", p.name)
-            let conn = NWConnection(to: p.endpoint, using: Self.parameters(secret: key))
-            defer { conn.cancel() }
-            do {
-                let n = try await Self.withTimeout(12) { [weak self] in
-                    guard let self else { throw SyncError.closed }
-                    return try await self.sync(conn, ctx: ctx)
-                }
-                done += 1
-                lastSync = Date()
-                UserDefaults.standard.set(lastSync, forKey: "syncLastDate")
-                status = n > 0 ? L("已和「%@」同步，更新了 %lld 条", p.name, n) : L("已和「%@」同步，数据一致", p.name)
-                Self.log("sync ok \(p.name) changed=\(n)")
-            } catch {
-                if firstError == nil { firstError = Self.message(for: error) }
-                Self.log("sync fail \(p.name): \(error)")
+        defer { syncing = false }
+        status = L("正在和「%@」对比…", p.name)
+        let conn = NWConnection(to: p.endpoint, using: Self.parameters(secret: key))
+        defer { conn.cancel() }
+        do {
+            let theirs: SyncSnapshot = try await Self.withTimeout(20) { [weak self] in
+                guard let self else { throw SyncError.closed }
+                try await Self.ready(conn, queue: self.queue)
+                try await Self.send(conn, try Self.encode(SyncMessage(mode: "preview", from: self.deviceName)))
+                let reply = try Self.decodeMessage(try await Self.receive(conn))
+                if let e = reply.error { throw SyncError.remote(e) }
+                guard reply.mode == "snapshot", let s = reply.snapshot else { throw SyncError.badData }
+                try? await Self.send(conn, Data([1]))   // 告诉对方收到了，它再断开
+                return s
             }
-        }
-        if done == 0, let e = firstError {
-            status = L("同步失败：%@", e)
-            // 自动发起的：过几秒再试一次（第一次常常是连接还没建立好）
-            if automatic, autoRetry < 3 {
-                autoRetry += 1
-                scheduleSync(after: 4)
-            }
-        } else {
+            let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
+            let changes = SyncDiff.compute(mine: mine, theirs: theirs)
+            Self.log("preview \(p.name) changes=\(changes.count)")
+            for c in changes { Self.log("  " + SyncDiff.line(c, mineName: deviceName, theirName: p.name)) }
             autoRetry = 0
+            if changes.isEmpty {
+                diff = nil
+                showDiff = false
+                status = L("和「%@」的数据一致", p.name)
+                markSynced()
+            } else {
+                diff = SyncDiffResult(peerID: p.id, peerName: p.name, changes: changes, mine: mine, theirs: theirs)
+                status = L("和「%@」有 %lld 处不同，确认后才会同步", p.name, changes.count)
+                if popup, Set(changes.map(\.id)) != dismissedIDs { showDiff = true }
+                #if DEBUG
+                // 仅测试用：-debugAutoApply YES 按默认勾选直接执行；-debugSkipKind Loan 不勾这一类；
+                // -debugDeleteMatch 某段文字：标题含这段的标成「两台都删除」
+                if UserDefaults.standard.bool(forKey: "debugAutoApply"), let d = diff {
+                    let skipKind = UserDefaults.standard.string(forKey: "debugSkipKind") ?? "-"
+                    let delMatch = UserDefaults.standard.string(forKey: "debugDeleteMatch")
+                    var sel = SyncDiff.defaultSelection(d.changes)
+                    for c in d.changes where c.kind == skipKind { sel.remove(c.id) }
+                    let del = Set(d.changes.filter { c in delMatch.map { c.title.contains($0) } ?? false }.map(\.id))
+                    for c in d.changes { Self.log("  default \(sel.contains(c.id) ? "[x]" : "[ ]") skipped=\(SyncDiff.wasSkipped(c)) \(c.id)") }
+                    Task { @MainActor in _ = await self.apply(d, selected: sel, deleting: del) }   // 等这次对比结束（syncing 复位）再执行
+                }
+                #endif
+            }
+        } catch {
+            // 后台自动对比失败（两台同时连、刚回前台网络没好）就悄悄重试，不吓人；手动点的才显示
+            if popup { status = L("同步失败：%@", Self.message(for: error)) }
+            Self.log("preview fail \(p.name): \(error)")
+            if autoRetry < 3 {
+                autoRetry += 1
+                scheduleSync(after: 4, popup: popup)
+            }
         }
     }
 
-    /// 和一台设备走一遍：发自己的数据 → 收对方的数据 → 合并
-    private func sync(_ conn: NWConnection, ctx: ModelContext) async throws -> Int {
-        try await Self.ready(conn, queue: queue)
-        let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
-        try await Self.send(conn, try Self.encode(mine))
-        let theirs = try Self.decode(try await Self.receive(conn))
-        try? await Self.send(conn, Data([1]))   // 告诉对方收到了
-        return try SyncStore.merge(theirs, into: ctx)
+    private var autoRetry = 0
+
+    /// 用户关掉一览、选了「先不同步」
+    func dismissDiff() {
+        dismissedIDs = Set(diff?.changes.map(\.id) ?? [])
+        showDiff = false
     }
 
-    /// 对方发起的同步：收下对方数据 → 合并 → 回传自己的数据
+    /// 按勾选执行：先让对方执行它那一半，成功后本机执行自己这一半
+    @discardableResult
+    func apply(_ r: SyncDiffResult, selected: Set<String>, deleting: Set<String>) async -> Bool {
+        guard let key = syncKey, let ctx = container?.mainContext, !syncing else { return false }
+        guard let p = peers.first(where: { $0.id == r.peerID }) ?? peers.first else {
+            status = L("没有找到其他设备。请确认两台设备连着同一个 Wi-Fi，并且都打开了汇账本。")
+            return false
+        }
+        let plan = SyncDiff.plan(r, selected: selected, deleting: deleting)
+        let theirLines = plan.appliedTheirs.map { SyncDiff.line($0, mineName: "", theirName: "").trimmingCharacters(in: .whitespaces) }
+        let delLines = plan.deleted.map { "− " + $0.title + "（" + $0.detail + "）" }
+        if !plan.deleted.isEmpty { Self.backupBeforeDelete(ctx) }
+        syncing = true
+        defer { syncing = false }
+        status = L("正在和「%@」同步…", p.name)
+        let conn = NWConnection(to: p.endpoint, using: Self.parameters(secret: key))
+        defer { conn.cancel() }
+        do {
+            let theirChanged: Int = try await Self.withTimeout(30) { [weak self] in
+                guard let self else { throw SyncError.closed }
+                try await Self.ready(conn, queue: self.queue)
+                let msg = SyncMessage(mode: "apply", snapshot: plan.forTheirs, from: self.deviceName,
+                                      lines: theirLines, deleted: delLines)
+                try await Self.send(conn, try Self.encode(msg))
+                let reply = try Self.decodeMessage(try await Self.receive(conn))
+                if let e = reply.error { throw SyncError.remote(e) }
+                guard reply.mode == "done" else { throw SyncError.badData }
+                try? await Self.send(conn, Data([1]))
+                return reply.changed ?? 0
+            }
+            let mineChanged = try SyncStore.merge(plan.forMine, into: ctx)
+            SyncDiff.remember(skipped: plan.skipped, handled: plan.appliedMine + plan.appliedTheirs + plan.deleted)
+            let mineName = L("本机")
+            SyncDiff.addHistory(SyncLogEntry(
+                date: Date(), peer: p.name, byMe: true,
+                applied: (plan.appliedMine + plan.appliedTheirs).map { SyncDiff.line($0, mineName: mineName, theirName: p.name) },
+                skipped: plan.skipped.map { SyncDiff.line($0, mineName: mineName, theirName: p.name) },
+                deleted: delLines, changed: mineChanged + theirChanged))
+            markSynced()
+            status = L("已和「%@」同步：本机更新 %lld 条，对方更新 %lld 条", p.name, mineChanged, theirChanged)
+            Self.log("apply ok \(p.name) mine=\(mineChanged) theirs=\(theirChanged)")
+            showDiff = false
+            diff = nil
+            scheduleSync(after: 1)   // 再比一次，剩下的（没勾的）继续显示
+            return true
+        } catch {
+            status = L("同步失败：%@", Self.message(for: error))
+            Self.log("apply fail \(p.name): \(error)")
+            return false
+        }
+    }
+
+    private func markSynced() {
+        lastSync = Date()
+        UserDefaults.standard.set(lastSync, forKey: "syncLastDate")
+    }
+
+    /// 删除前先存一份完整备份（和「导出完整备份」同一种格式），删错了可以「从备份恢复」
+    static func backupBeforeDelete(_ ctx: ModelContext) {
+        guard let data = try? Backup.export(ctx),
+              let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let dir = docs.appendingPathComponent("SyncBackups", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd_HHmmss"
+        try? data.write(to: dir.appendingPathComponent("before-sync-delete_\(f.string(from: Date())).json"))
+    }
+
+    /// 对方连过来：要么只是要看我的数据（preview），要么按它那边用户的选择执行（apply）
     private func accept(_ conn: NWConnection) {
         guard let ctx = container?.mainContext else { conn.cancel(); return }
         Task {
             defer { conn.cancel() }
+            var applying = false
             do {
                 try await Self.ready(conn, queue: queue)
-                let theirs = try Self.decode(try await Self.withTimeout(45) { try await Self.receive(conn) })
-                let n = try SyncStore.merge(theirs, into: ctx)
-                let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
-                try await Self.send(conn, try Self.encode(mine))
-                // 等对方收完再断开
-                _ = try? await Self.receiveRaw(conn, count: 1)
-                finished(with: theirs.deviceName, changed: n)
-                Self.log("accept ok \(theirs.deviceName) changed=\(n)")
+                let raw = try await Self.withTimeout(45) { try await Self.receive(conn) }
+                guard let msg = try? Self.decodeMessage(raw) else {
+                    // 0.37 以前的版本：直接发快照过来、指望我自动合并。现在不自动合并，提示对方更新
+                    status = L("另一台设备上的汇账本版本太旧，两台都更新到 0.38 以上才能同步")
+                    Self.log("accept: old protocol, ignored")
+                    return
+                }
+                switch msg.mode {
+                case "preview":
+                    let mine = try SyncStore.snapshot(ctx, deviceID: deviceID, deviceName: deviceName)
+                    try await Self.send(conn, try Self.encode(SyncMessage(mode: "snapshot", snapshot: mine, from: deviceName)))
+                    _ = try? await Self.receiveRaw(conn, count: 1)
+                case "apply":
+                    applying = true
+                    guard let s = msg.snapshot else { throw SyncError.badData }
+                    if !(msg.deleted ?? []).isEmpty { Self.backupBeforeDelete(ctx) }
+                    let n = try SyncStore.merge(s, into: ctx)
+                    try await Self.send(conn, try Self.encode(SyncMessage(mode: "done", from: deviceName, changed: n)))
+                    _ = try? await Self.receiveRaw(conn, count: 1)
+                    let who = msg.from ?? s.deviceName
+                    let entry = SyncLogEntry(date: Date(), peer: who, byMe: false, applied: msg.lines ?? [],
+                                             skipped: [], deleted: msg.deleted ?? [], changed: n)
+                    SyncDiff.addHistory(entry)
+                    markSynced()
+                    notice = entry
+                    status = L("已按「%@」上的选择完成同步，本机更新了 %lld 条", who, n)
+                    Self.log("accept apply ok \(who) changed=\(n)")
+                    diff = nil
+                    showDiff = false
+                    scheduleSync(after: 1.5)
+                default:
+                    throw SyncError.badData
+                }
             } catch {
-                status = L("同步失败：%@", error.localizedDescription)
+                // 只是对方来看数据（preview）时断开的，不影响任何数据，不显示
+                if applying { status = L("同步失败：%@", Self.message(for: error)) }
                 Self.log("accept fail: \(error)")
             }
         }
@@ -270,13 +397,6 @@ final class SyncService: ObservableObject {
     private static func message(for error: Error) -> String {
         if error is CancellationError { return SyncError.timeout.localizedDescription }
         return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-    }
-
-    private func finished(with name: String, changed: Int) {
-        let now = Date()
-        lastSync = now
-        UserDefaults.standard.set(now, forKey: "syncLastDate")
-        status = changed > 0 ? L("已和「%@」同步，更新了 %lld 条", name, changed) : L("已和「%@」同步，数据一致", name)
     }
 
     // MARK: 配对
@@ -377,7 +497,7 @@ final class SyncService: ObservableObject {
         isPaired = true
         pairingMessage = L("配对成功")
         start()
-        scheduleSync(after: 2)
+        scheduleSync(after: 2, popup: true)
     }
 
     func cancelPairing() {
@@ -400,9 +520,10 @@ final class SyncService: ObservableObject {
     // MARK: 网络工具
 
     enum SyncError: LocalizedError {
-        case closed, badData, timeout
+        case closed, badData, timeout, remote(String)
         var errorDescription: String? {
             switch self {
+            case .remote(let m): m
             case .closed: L("连接断开了")
             case .badData: L("收到的数据有误")
             case .timeout: L("连接超时。请确认两台设备在同一个 Wi-Fi，另一台已打开汇账本")
@@ -468,14 +589,17 @@ final class SyncService: ObservableObject {
         return d
     }
 
-    private static func encode(_ s: SyncSnapshot) throws -> Data {
-        let json = try JSONEncoder().encode(s)
+    nonisolated private static func encode(_ m: SyncMessage) throws -> Data {
+        let json = try JSONEncoder().encode(m)
         return try (json as NSData).compressed(using: .lzfse) as Data
     }
 
-    private static func decode(_ d: Data) throws -> SyncSnapshot {
+    /// 旧版本发来的是裸快照（没有 v / mode），解不出来就抛错
+    nonisolated private static func decodeMessage(_ d: Data) throws -> SyncMessage {
         let json = try (d as NSData).decompressed(using: .lzfse) as Data
-        return try JSONDecoder().decode(SyncSnapshot.self, from: json)
+        let m = try JSONDecoder().decode(SyncMessage.self, from: json)
+        guard m.v >= 2 else { throw SyncError.badData }
+        return m
     }
 
     /// 等到连接可用。`.waiting` 是暂时的（比如正在等同一 Wi-Fi），要等它自己恢复，不能当成失败；

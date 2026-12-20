@@ -17,18 +17,24 @@ struct SyncView: View {
                     if let d = sync.lastSync {
                         LabeledContent("上次同步", value: d.formatted(Date.FormatStyle(locale: L10n.locale).month().day().hour().minute()))
                     }
+                    if let d = sync.diff {
+                        Button { sync.showDiff = true } label: {
+                            Label(L("和「%@」有 %lld 处不同，点这里查看并选择", d.peerName, d.changes.count), systemImage: "list.bullet.rectangle")
+                        }
+                    }
                     Button {
                         Task { await sync.syncNow() }
                     } label: {
                         HStack {
-                            Label("立即同步", systemImage: "arrow.triangle.2.circlepath")
+                            Label("检查差异", systemImage: "arrow.triangle.2.circlepath")
                             if sync.syncing { Spacer(); ProgressView().controlSize(.small) }
                         }
                     }
                     .disabled(sync.syncing)
+                    NavigationLink { SyncHistoryView() } label: { Label("同步记录", systemImage: "clock.arrow.circlepath") }
                 }
             } footer: {
-                Text("两台设备连着同一个 Wi-Fi、并且都打开汇账本时，会自动互相同步。数据直接在设备之间传输并加密，不经过任何云端服务器。")
+                Text("两台设备连着同一个 Wi-Fi、都打开汇账本时，会先对比两边的数据，列出「同步后各会新增、修改、删除哪些」，你勾选确认后才同步，不会自动改数据。两台都要是 0.38 以上的版本。数据直接在设备之间加密传输，不经过任何云端服务器。")
             }
 
             if sync.isPaired {
@@ -81,7 +87,7 @@ struct SyncView: View {
         }
         .sheetForm(minHeight: 520)
         .navigationTitle("局域网同步")
-        .onAppear { sync.scheduleSync(after: 0.2) }   // 一打开这一页就同步一次
+        .onAppear { sync.scheduleSync(after: 0.2) }   // 一打开这一页就对比一次（只读，不弹窗）
         .onDisappear { sync.cancelPairing() }
         .confirmationDialog("取消配对？", isPresented: $confirmUnpair, titleVisibility: .visible) {
             Button("取消配对", role: .destructive) { sync.unpair() }

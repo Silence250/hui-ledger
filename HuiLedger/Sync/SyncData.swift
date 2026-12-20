@@ -52,6 +52,7 @@ struct LoanDTO: SyncDTO {
     var startDate: Date, note: String, isClosed: Bool, createdAt: Date
     var balanceCNY: Double?, balancePrincipal: Double?, balanceDate: Date?   // 后加的字段
     var method: Int?, annualRate: Double?, termMonths: Int?, remainingMonths: Int?, rateResetDate: Date?
+    var isFixed: Bool? = nil   // 每月固定支出（0.37 加的；旧版本没有这个键）
 }
 
 struct LoanDrawDTO: SyncDTO {
@@ -146,6 +147,21 @@ struct SyncSnapshot: Codable {
     var cashFlows: [CashFlowDTO]? = nil       // 入金 / 出金（更新版本加的）
     var creditCards: [CreditCardDTO]? = nil   // 信用卡账单（更新版本加的）
     var cardPayments: [CardPaymentDTO]? = nil // 信用卡还款记录（0.36 加的）
+    /// 这台设备上一次「从备份恢复」的时间（0.38 加的）。对方收到后，自己在这之前留下的、
+    /// 针对这份快照里现有记录的删除记录作废——否则一台恢复过、另一台还拿旧的删除记录拒收，两边永远对不上
+    var restoredAt: Date? = nil
+
+    /// 这份快照里所有记录的 uid
+    var allUIDs: Set<String> {
+        var u = Set<String>()
+        u.formUnion(exchanges.map(\.uid)); u.formUnion(loans.map(\.uid)); u.formUnion(repayments.map(\.uid))
+        u.formUnion(ledger.map(\.uid)); u.formUnion((draws ?? []).map(\.uid)); u.formUnion((dues ?? []).map(\.uid))
+        u.formUnion((stocks ?? []).map(\.uid)); u.formUnion((stockSnapshots ?? []).map(\.uid))
+        u.formUnion((dividends ?? []).map(\.uid)); u.formUnion((realizedPLs ?? []).map(\.uid))
+        u.formUnion((cashFlows ?? []).map(\.uid)); u.formUnion((creditCards ?? []).map(\.uid))
+        u.formUnion((cardPayments ?? []).map(\.uid))
+        return u
+    }
 }
 
 extension CardPayment: SyncModel {
@@ -209,7 +225,7 @@ extension Loan: SyncModel {
               dueDay: dueDay, startDate: startDate, note: note, isClosed: isClosed, createdAt: createdAt,
               balanceCNY: balanceCNY, balancePrincipal: balancePrincipal, balanceDate: balanceDate,
               method: method, annualRate: annualRate, termMonths: termMonths, remainingMonths: remainingMonths,
-              rateResetDate: rateResetDate)
+              rateResetDate: rateResetDate, isFixed: isFixed)
     }
     func apply(_ d: LoanDTO, env: MergeEnv) {
         name = d.name; lender = d.lender; principalCNY = d.principalCNY; monthlyCNY = d.monthlyCNY; dueDay = d.dueDay
@@ -217,6 +233,8 @@ extension Loan: SyncModel {
         balanceCNY = d.balanceCNY ?? -1; balancePrincipal = d.balancePrincipal ?? -1; balanceDate = d.balanceDate ?? .distantPast
         method = d.method ?? 0; annualRate = d.annualRate ?? 0; termMonths = d.termMonths ?? 0
         remainingMonths = d.remainingMonths ?? 0; rateResetDate = d.rateResetDate ?? .distantPast
+        // 旧版本发来的没有这个键：保留本机的，不要被旧版本改回普通借款
+        if let f = d.isFixed { isFixed = f }
         uid = d.uid; updatedAt = d.updatedAt
     }
     static func make(_ d: LoanDTO, env: MergeEnv) -> Loan {
@@ -448,7 +466,13 @@ enum SyncStore {
     /// 免得已经被清空过的另一台设备同步回来，把刚恢复的数据又删一遍。
     static let restoreShieldKey = "restoreShieldAt"
     static var restoreShield: Date? {
-        UserDefaults.standard.object(forKey: restoreShieldKey) as? Date
+        #if DEBUG
+        // 仅测试用：两个调试实例共用一套设置，用 -debugShield 分别指定（none = 没恢复过）
+        if let v = UserDefaults.standard.string(forKey: "debugShield") {
+            return v == "none" ? nil : ISO8601DateFormatter().date(from: v)
+        }
+        #endif
+        return UserDefaults.standard.object(forKey: restoreShieldKey) as? Date
     }
 
     /// 老数据（加同步功能之前存的）补上 uid
@@ -488,7 +512,8 @@ enum SyncStore {
             realizedPLs: try ctx.fetch(FetchDescriptor<RealizedPL>()).map(\.dto),
             cashFlows: try ctx.fetch(FetchDescriptor<CashFlow>()).map(\.dto),
             creditCards: try ctx.fetch(FetchDescriptor<CreditCard>()).map(\.dto),
-            cardPayments: try ctx.fetch(FetchDescriptor<CardPayment>()).map(\.dto))
+            cardPayments: try ctx.fetch(FetchDescriptor<CardPayment>()).map(\.dto),
+            restoredAt: restoreShield)
     }
 
     /// 把对方的快照合并进本机，返回有变化的条数
@@ -534,7 +559,15 @@ enum SyncStore {
             if resurrected.contains(t.uid) { continue }   // 已作废，别再挡路
             tombs[t.uid] = max(tombs[t.uid] ?? .distantPast, t.deletedAt)
         }
-        var localTombByUID = Dictionary(localTombs.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        // 对方恢复过备份：本机在它恢复之前留下的、针对它现有记录的删除记录作废（并删掉，免得以后继续挡路）
+        if !force, let r = s.restoredAt {
+            let remoteUIDs = s.allUIDs
+            for t in localTombs where t.deletedAt <= r && remoteUIDs.contains(t.uid) {
+                tombs[t.uid] = nil
+                ctx.delete(t)
+            }
+        }
+        var localTombByUID = Dictionary(localTombs.filter { !$0.isDeleted }.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
         for t in s.tombs {
             // 恢复保护：比上一次「从备份恢复」更早的删除，一律不认。
             // 那些删除在备份里已经体现过了；认了就会把刚恢复的数据再删一遍

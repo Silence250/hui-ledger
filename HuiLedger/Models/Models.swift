@@ -59,6 +59,9 @@ import SwiftData
     var termMonths: Int = 0              // 总期数
     var remainingMonths: Int = 0         // 截图那天剩余期数
     var rateResetDate: Date = Date.distantPast   // 浮动利率下次调整日（重定价日）
+    /// 每月固定支出（会钱之类）：没有本金和利息，每月 dueDay 号交 monthlyCNY；
+    /// termMonths > 0 = 从 startDate 那个月起一共交几个月，0 = 一直交
+    var isFixed: Bool = false
 
     init(name: String, lender: String = "", principalCNY: Double, monthlyCNY: Double = 0, dueDay: Int = 0, note: String = "") {
         self.name = name
@@ -71,6 +74,17 @@ import SwiftData
     }
 
     var paidCNY: Double { (repayments ?? []).reduce(0) { $0 + $1.amountCNY } }
+    /// 固定支出一共要交多少（不知道期数 = 0）
+    var fixedTotalCNY: Double { isFixed && termMonths > 0 ? monthlyCNY * Double(termMonths) : 0 }
+    /// 固定支出：这个月是不是在交费期内（开始月份之前、期数交完之后都不算）
+    func fixedActive(inMonth monthStart: Date) -> Bool {
+        guard isFixed, !isClosed else { return false }
+        let first = Stats.monthStart(startDate)
+        if monthStart < first { return false }
+        if termMonths > 0, let last = Calendar.current.date(byAdding: .month, value: termMonths, to: first),
+           monthStart >= last { return false }
+        return true
+    }
     var hasDraws: Bool { !(draws ?? []).isEmpty }
     var hasBalance: Bool { balanceCNY >= 0 }
     /// 累计借了多少：有明细就按明细加总
@@ -115,6 +129,7 @@ import SwiftData
     /// 有明细就按明细加起来（改一笔，这里立刻跟着变）；否则用平台给的数字；再否则 借款总额 − 已还
     var remainingCNY: Double {
         if isClosed { return 0 }
+        if isFixed { return fixedTotalCNY > 0 ? max(0, fixedTotalCNY - paidCNY) : 0 }
         if usesDrawLedger, drawsOwedKnown {
             // 平台给了把本金全部排完的还款计划（微粒贷、借呗、中银E贷、房贷），就按计划加起来，最准
             if let plan = planRemaining { return plan }
@@ -134,6 +149,7 @@ import SwiftData
     }
     /// 进度：知道本金/利息拆分就按本金算（房贷利息比本金多，按总额算会虚高）
     var progress: Double {
+        if isFixed { return fixedTotalCNY > 0 ? min(1, paidCNY / fixedTotalCNY) : 0 }
         if paidPrincipal > 0, borrowedCNY > 0 { return min(1, paidPrincipal / borrowedCNY) }
         if hasBalance { let t = paidCNY + remainingCNY; return t > 0 ? min(1, paidCNY / t) : 0 }
         return principalCNY > 0 ? min(1, paidCNY / principalCNY) : 0
@@ -147,6 +163,7 @@ import SwiftData
     }
     /// 剩余需支付利息（估算）：有还款计划的按计划；多笔明细的按每笔算；其余用「还剩 − 剩余本金」
     var interestLeftEstimate: Double? {
+        if isFixed { return nil }   // 固定支出没有利息
         if isClosed { return 0 }
         // 按明细算的借款：和「还剩」用同一套数，保证「还剩 = 未还本金 + 剩余利息」对得上
         if usesDrawLedger, drawsOwedKnown {
@@ -648,6 +665,17 @@ enum RepayMethod: Int, CaseIterable, Identifiable {
         } else if let x = existing {
             context.delete(x)
         }
+    }
+
+    /// 标了「已还」却没有还款记录的卡补一笔（0.36 以前标的、截图导入时就是已还的、别的设备同步过来的），
+    /// 这样「按月份」能算进去。已经有记录的不动；uid 固定，两台设备各补一次也只有一笔
+    static func backfillPayments(_ context: ModelContext) {
+        guard let cards = try? context.fetch(FetchDescriptor<CreditCard>()) else { return }
+        let have = Set(((try? context.fetch(FetchDescriptor<CardPayment>())) ?? []).map(\.uid))
+        for c in cards where c.isPaid && c.amountCNY > 0 && !have.contains(c.paymentUID()) {
+            c.syncPaymentRecord(context: context)
+        }
+        if context.hasChanges { try? context.save() }
     }
 }
 

@@ -559,6 +559,30 @@ enum DebugSeed {
         exit(0)
     }
 
+    /// 仅调试版：-testPlanDump YES 不造数据，直接打印现有数据的「接下来每月要还」和「按月份」本月合计（核对固定支出 / 信用卡）
+    @MainActor static func runPlanDump(context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "testPlanDump") else { return }
+        let loans = (try? context.fetch(FetchDescriptor<Loan>())) ?? []
+        let cards = (try? context.fetch(FetchDescriptor<CreditCard>())) ?? []
+        for l in loans where l.isFixed { print("DUMP 固定 \(l.name) 每月=\(l.monthlyCNY) 日=\(l.dueDay) 已交=\(l.paidCNY) 本月已交=\(l.paidThisMonth())") }
+        for m in UpcomingMonthsSection.plan(loans, cards: cards, months: 2) {
+            print("DUMP 月份 \(Fmt.month(m.month)) 合计=\(m.total)")
+            for it in m.items { print("DUMP   - \(it.name) \(Fmt.day(it.date)) \(it.amount)\(it.paid ? " 已还" : "")\(it.estimated ? " 估算" : "")\(it.unconfirmed ? " 待确认" : "")\(it.isCard ? " 卡" : "")") }
+        }
+        let reps = (try? context.fetch(FetchDescriptor<Repayment>())) ?? []
+        let cps = (try? context.fetch(FetchDescriptor<CardPayment>())) ?? []
+        if let b = RepaymentsByMonthPage.historyBlocks(reps, cards: cps).first {
+            print("DUMP 按月份 \(Fmt.month(b.month)) 合计=\(b.total) 笔数=\(b.count)")
+            for e in b.entries {
+                switch e.kind {
+                case .group(let g): print("DUMP   - \(g.items[0].loan?.name ?? "-") \(g.total)")
+                case .card(let p): print("DUMP   - 卡 \(p.bank) \(p.amountCNY)")
+                }
+            }
+        }
+        exit(0)
+    }
+
     /// 仅调试版：-testLoanSummary YES 打印每笔借款的汇总数字（截图看不到时用文字核对）
     @MainActor static func runLoanSummary(context: ModelContext) {
         guard UserDefaults.standard.bool(forKey: "testLoanSummary") else { return }

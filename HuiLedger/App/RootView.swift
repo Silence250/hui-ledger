@@ -52,6 +52,8 @@ struct RootView: View {
             #endif
         }
         .appChrome()
+        // 同步前的变化一览 / 对方确认后的提示：由最上层的窗口负责弹（见 SyncDiffHost）
+        .modifier(SyncDiffHost())
         #if DEBUG
         .onAppear {
             // 仅调试用：-demoTab <0|1|3|4> 启动后直接停在某个 tab（录演示视频用）
@@ -66,6 +68,7 @@ struct RootView: View {
             DebugSeed.runLoanImportTest(context: context)
             DebugSeed.runLoanSummary(context: context)
             DebugSeed.runMonthlyPlanTest(context: context)
+            DebugSeed.runPlanDump(context: context)
             DebugSeed.runLoanLinkTest(context: context)
             DebugSeed.runCardShot(context: context)
             DebugSeed.runCbeTest(context: context)
@@ -125,7 +128,7 @@ struct RootView: View {
                 NotificationService.rescheduleRepaymentReminders(loans: loans, daysBefore: daysBefore)
                 // 回到前台时重新开始寻找设备（iPhone 在后台时网络会被系统暂停）
                 SyncService.shared.start()
-                SyncService.shared.scheduleSync(after: 0.5)
+                SyncService.shared.scheduleSync(after: 0.5, popup: true)
             }
             #if os(iOS)
             if phase == .background { RateChecker.schedule() }
@@ -238,6 +241,8 @@ extension View {
             #if os(macOS)
             .frame(minWidth: 460, idealWidth: 500, minHeight: minHeight)
             #endif
+            // 弹出窗口（设置、记一笔…）开着时，主界面弹不出新窗口，所以每个窗口都能接手弹「同步前确认」
+            .modifier(SyncDiffHost())
     }
 
     /// 删除确认

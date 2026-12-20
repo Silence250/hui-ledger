@@ -8,6 +8,7 @@ struct LoanHomeView: View {
     @State private var importing = false
     @State private var addingCard = false
     @State private var importingCard = false
+    @State private var addingFixed = false
 
     var body: some View {
             Group {
@@ -33,6 +34,7 @@ struct LoanHomeView: View {
                     Menu {
                         Button { adding = true } label: { Label("添加借款", systemImage: "plus") }
                         Button { addingCard = true } label: { Label("添加信用卡", systemImage: "creditcard") }
+                        Button { addingFixed = true } label: { Label("添加每月固定支出", systemImage: "repeat") }
                     } label: { Label("添加", systemImage: "plus") }
                 }
                 ToolbarItem {
@@ -46,6 +48,7 @@ struct LoanHomeView: View {
             .sheet(isPresented: $importing) { LoanImportView() }
             .sheet(isPresented: $addingCard) { CreditCardEditView(card: nil) }
             .sheet(isPresented: $importingCard) { CreditCardImportView() }
+            .sheet(isPresented: $addingFixed) { FixedExpenseEditView(loan: nil) }
             #if DEBUG
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "demoAddLoan") { adding = true }
@@ -69,10 +72,15 @@ private struct LoansPage: View {
     @State private var editingCard: CreditCard?
     @State private var pendingCardDelete: CreditCard?
     @State private var showPaidCards = false
+    @State private var addingFixed = false
+    @State private var editingFixed: Loan?
 
     var body: some View {
         AppList {
-            let open = loans.filter { !$0.isClosed }
+            // 普通借款和每月固定支出分开：固定支出没有「还剩」「利息」，不算进上面的欠款数字
+            let debts = loans.filter { !$0.isFixed }
+            let open = debts.filter { !$0.isClosed }
+            let fixed = loans.filter { $0.isFixed && !$0.isClosed }
             if loans.isEmpty && cards.isEmpty {
                 ContentUnavailableView("还没有借款", systemImage: "creditcard",
                                        description: Text("点右上角 + 添加，或者用截图按钮导入微粒贷等借款 App 的记录。每笔借款可以设每月还款日，到期前会提醒你"))
@@ -91,9 +99,9 @@ private struct LoansPage: View {
                             }
                         }
                         HStack(alignment: .top) {
-                            StatCell(title: "已还", value: Fmt.cny(loans.reduce(0) { $0 + $1.paidCNY }))
-                            let interest = loans.compactMap(\.interestEstimate).reduce(0, +)
-                            if loans.contains(where: { $0.interestEstimate != nil }) {
+                            StatCell(title: "已还", value: Fmt.cny(debts.reduce(0) { $0 + $1.paidCNY }))
+                            let interest = debts.compactMap(\.interestEstimate).reduce(0, +)
+                            if debts.contains(where: { $0.interestEstimate != nil }) {
                                 StatCell(title: "估算利息", value: Fmt.cny(interest))
                             }
                         }
@@ -112,6 +120,19 @@ private struct LoansPage: View {
                     }
                 }
             }
+            if !fixed.isEmpty {
+                Section {
+                    ForEach(fixed) { l in fixedRow(l) }
+                } header: {
+                    HStack {
+                        Text("每月固定支出")
+                        Spacer()
+                        Text(L("每月 %@", Fmt.cny(fixed.reduce(0) { $0 + $1.monthlyCNY }))).font(.caption).foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    Text("会钱、房租这类每月固定要交的钱。往右滑「本月已交」一键记一笔；每个月都算进上面的「本月要还合计」和「按月份」。")
+                }
+            }
             creditCardSection
             let closed = loans.filter(\.isClosed)
             if !closed.isEmpty {
@@ -128,6 +149,9 @@ private struct LoansPage: View {
         }
         #endif
         .sheet(item: $quickRepay) { RepaymentEditView(loan: $0, repayment: nil) }
+        .sheet(isPresented: $addingFixed) { FixedExpenseEditView(loan: nil) }
+        .sheet(item: $editingFixed) { FixedExpenseEditView(loan: $0) }
+        .task { CreditCard.backfillPayments(context) }
         .sheet(isPresented: $addingCard) { CreditCardEditView(card: nil) }
         .sheet(isPresented: $importingCard) { CreditCardImportView() }
         .sheet(item: $editingCard) { CreditCardEditView(card: $0) }
@@ -141,8 +165,32 @@ private struct LoansPage: View {
         }
     }
 
+    private func fixedRow(_ l: Loan) -> some View {
+        NavigationLink { FixedExpenseDetailView(loan: l) } label: { FixedExpenseRow(loan: l) }
+            .contextMenu {
+                if !l.paidThisMonth() {
+                    Button { FixedExpense.markPaid(l, context: context) } label: { Label("本月已交", systemImage: "checkmark.circle") }
+                }
+                Button { quickRepay = l } label: { Label("记一笔（改金额 / 日期）", systemImage: "plus.circle") }
+                Button { editingFixed = l } label: { Label("修改", systemImage: "pencil") }
+                Button(role: .destructive) { pendingDelete = l } label: { Label("删除", systemImage: "trash") }
+            }
+            .swipeActions(edge: .leading) {
+                if !l.paidThisMonth() {
+                    Button("本月已交") { FixedExpense.markPaid(l, context: context) }.tint(.green)
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) { pendingDelete = l } label: { Label("删除", systemImage: "trash") }
+            }
+    }
+
     private func row(_ loan: Loan) -> some View {
-        NavigationLink { LoanDetailView(loan: loan) } label: { LoanRow(loan: loan) }
+        NavigationLink {
+            if loan.isFixed { FixedExpenseDetailView(loan: loan) } else { LoanDetailView(loan: loan) }
+        } label: {
+            if loan.isFixed { FixedExpenseRow(loan: loan) } else { LoanRow(loan: loan) }
+        }
             .contextMenu {
                 Button { quickRepay = loan } label: { Label("记一笔还款", systemImage: "plus.circle") }
                 Button(role: .destructive) { pendingDelete = loan } label: { Label("删除借款", systemImage: "trash") }
@@ -273,7 +321,7 @@ struct RepaymentsByMonthPage: View {
                         StatCell(title: "笔数", value: "\(count)")
                     }
                 } footer: {
-                    Text("这一年每个月实际还了多少（含本月已经还的），借款和信用卡都算。信用卡在「按借款」里标「本期已还」时自动记一笔。以后每个月要还多少，看「按借款」里的「接下来每月要还」。")
+                    Text("这一年每个月实际还了多少（含本月已经还的），借款、每月固定支出和信用卡都算。信用卡标「本期已还」、固定支出点「本月已交」时自动记一笔。以后每个月要还多少，看「按借款」里的「接下来每月要还」。")
                 }
 
                 ForEach(blocks, id: \.month) { block in
@@ -328,6 +376,7 @@ struct RepaymentsByMonthPage: View {
                 }
             }
         }
+        .task { CreditCard.backfillPayments(context) }
         .sheet(item: $editing) { r in
             if let loan = r.loan { RepaymentEditView(loan: loan, repayment: r) }
         }
@@ -1184,7 +1233,7 @@ struct UpcomingMonthsSection: View {
                                 if it.isCard { Image(systemName: "creditcard").font(.caption).foregroundStyle(.secondary) }
                                 Text(it.name)
                                 Text(Fmt.day(it.date)).foregroundStyle(.secondary)
-                                if it.paidOff { Tag(text: it.isCard ? "已还" : "已还清", color: .secondary) }
+                                if it.paidOff { Tag(text: "已还清", color: .secondary) }
                                 else if it.paid { Tag(text: "已还", color: .green) }
                                 else if it.unconfirmed { Tag(text: "待确认", color: .orange) }
                                 if it.estimated { Tag(text: "估算", color: .orange) }
@@ -1204,7 +1253,7 @@ struct UpcomingMonthsSection: View {
             } header: {
                 Text("接下来每月要还")
             } footer: {
-                Text("不管借款、信用卡还是固定每月要还的钱，全都算进来，是这个月应还的总额：已经还了的（标「已还」）和还没还的都算。还款日已过、但 App 里还没有还款记录的标「待确认」，也算在合计里。没有逐期计划的按「每月要还」和还款日估算，标「估算」。已经还了的信用卡只列出来、不算在合计里。")
+                Text("不管借款、信用卡还是固定每月要还的钱，全都算进来，是这个月应还的总额：已经还了的（标「已还」）和还没还的都算。还款日已过、但 App 里还没有还款记录的标「待确认」，也算在合计里。没有逐期计划的按「每月要还」和还款日估算，标「估算」。每月固定支出（会钱等）每个月都算；信用卡已经还了的也算在合计里。")
             }
         }
     }
@@ -1241,6 +1290,19 @@ struct UpcomingMonthsSection: View {
             // 按「每月还款日 + 每月要还（估算）」补一笔，标「估算」。
             // 中银E贷这种只有「每月大约还 / 每月 25 号」、没有逐期计划的，或者计划没导全的，都能自动出现在每月要还里。
             guard !l.isClosed, l.dueDay > 0 else { continue }
+            // 每月固定支出（会钱等）：交费期内每个月都要交，没记的按每月金额补上
+            if l.isFixed {
+                guard l.monthlyCNY > 0 else { continue }
+                for offset in 0..<count {
+                    guard let mStart = cal.date(byAdding: .month, value: offset, to: start) else { break }
+                    if repMonths.contains(mStart) || !l.fixedActive(inMonth: mStart) { continue }
+                    guard let day = dueDayDate(monthStart: mStart, day: l.dueDay) else { continue }
+                    let overdue = offset == 0 && day < today
+                    items.append(Item(name: l.name, date: day, amount: l.monthlyCNY, estimated: !overdue,
+                                      loanKey: l.uid, unconfirmed: overdue))
+                }
+                continue
+            }
             let monthly = l.monthlyEstimateCNY
             guard monthly > 0 else { continue }
             // 计划已经排到还清（未来计划合计 ≥ 还剩）就不用再估了，免得重复
@@ -1256,12 +1318,12 @@ struct UpcomingMonthsSection: View {
                 items.append(Item(name: l.name, date: day, amount: monthly, estimated: true))
             }
         }
-        // 信用卡：一张卡一个月最多一笔（本期账单），按到期日放进对应的月份。已经还了的仍然列出，但不再算进合计
+        // 信用卡：一张卡一个月最多一笔（本期账单），按到期日放进对应的月份。已经还了的标「已还」，也算进合计（这个月应还的总额）
         for c in cards where c.amountCNY > 0 {
             let day = cal.startOfDay(for: c.dueDate)
             guard day >= start, day < end else { continue }
             items.append(Item(name: L("信用卡 %@", c.title), date: c.dueDate, amount: c.amountCNY,
-                              paidOff: c.isPaid, isCard: true, skipTotal: c.isPaid))
+                              isCard: true, paid: c.isPaid))
         }
         let grouped = Dictionary(grouping: items) { Stats.monthStart($0.date) }
         return grouped.keys.sorted().map { m in
