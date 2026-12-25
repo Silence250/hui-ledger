@@ -8,9 +8,9 @@
   "mac": "install",
   "encryption": false,
   "lastUpload": {
-    "build": "202612201448",
-    "version": "0.39",
-    "at": "2026-12-20T14:50:00"
+    "build": "202612251533",
+    "version": "0.40.1",
+    "at": "2026-12-25T15:37:00"
   },
   "lastSubmit": {
     "version": "0.36",

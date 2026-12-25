@@ -11773,6 +11773,28 @@
         }
       }
     },
+    "收起": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        }
+      }
+    },
     "改了这笔的「还欠」，借款页的还剩、剩余本金、估算利息和每月计划会一起跟着变。": {
       "localizations": {
         "zh-Hans": {

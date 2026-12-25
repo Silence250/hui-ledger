@@ -26,7 +26,11 @@ struct LedgerEditView: View {
 
     @AppStorage("lastCurrency") private var lastCurrency = "JPY"
     @State private var kind = 0
-    @State private var amount: Double?
+    /// 金额框里的算式（计算器输入，例如「200+200」，按 = 变成「400」）
+    @State private var expr = ""
+    @State private var justEvaluated = false
+    @State private var keypadShown = false
+    @FocusState private var textFocused: Bool   // 备注、账户在输入时，计算器收起
     @State private var currency = "JPY"
     @State private var category = "其他支出"
     @State private var account = "现金"
@@ -37,7 +41,13 @@ struct LedgerEditView: View {
     @State private var fromMonth = 1            // 从几月开始
     @State private var applyToLater = true      // 修改固定开销时，之后月份一起改
     @FocusState private var amountFocused: Bool
-    @State private var autoFocusAmount = false
+    /// 金额 = 算式的结果（没按 = 也按结果算）
+    private var amount: Double? { CalcExpr.evaluate(expr) }
+    #if os(macOS)
+    private let showKeypad = true          // Mac 上计算器一直显示，也能直接用键盘打
+    #else
+    private var showKeypad: Bool { keypadShown }
+    #endif
 
     private var cal: Calendar { Calendar.current }
     /// 固定开销会生成的日期：选中日期所在年份，fromMonth～12 月，每月同一天（小月取月末）
@@ -76,10 +86,7 @@ struct LedgerEditView: View {
                     .labelsHidden()
 
                     HStack(alignment: .firstTextBaseline) {
-                        DecimalTextField(value: Binding(get: { amount ?? 0 }, set: { amount = $0 == 0 ? nil : $0 }),
-                                         autoFocus: autoFocusAmount)
-                            .font(.system(size: 34, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
+                        amountDisplay
                         Picker("币种", selection: $currency) {
                             Text("日元").tag("JPY")
                             Text("人民币").tag("CNY")
@@ -111,7 +118,9 @@ struct LedgerEditView: View {
 
                 Section {
                     TextField("备注", text: $memo, prompt: Text("例如：超市、午饭"))
+                        .focused($textFocused)
                     TextField("账户", text: $account)
+                        .focused($textFocused)
                     DatePicker("时间", selection: $date)
                 }
 
@@ -149,7 +158,17 @@ struct LedgerEditView: View {
                     }
                 }
             }
-            .sheetForm(minHeight: 560)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showKeypad {
+                    #if os(macOS)
+                    CalcKeypad(onKey: press)
+                    #else
+                    CalcKeypad(onKey: press, onClose: closeKeypad)
+                        .transition(.move(edge: .bottom))
+                    #endif
+                }
+            }
+            .sheetForm(minHeight: macSheetHeight)
             .navigationTitle(entry == nil ? "记一笔" : "编辑")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -172,18 +191,92 @@ struct LedgerEditView: View {
             } message: { Text("删除后无法恢复") }
             .onAppear {
                 if let e = entry {
-                    kind = e.kind; amount = e.amount; currency = e.currency; category = e.category
+                    kind = e.kind; expr = CalcExpr.format(e.amount); justEvaluated = true; currency = e.currency; category = e.category
                     account = e.account; memo = e.memo; date = e.date
                 } else {
                     currency = lastCurrency
-                    amountFocused = true
-                    autoFocusAmount = true
+                    #if os(macOS)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { amountFocused = true }
+                    #else
+                    keypadShown = true
+                    #endif
                 }
+            }
+            .onChange(of: textFocused) { _, f in
+                if f { closeKeypad() }
             }
             .onChange(of: kind) { _, k in
                 if entry == nil || !categories.contains(category) { category = k == 0 ? "其他支出" : "工资" }
             }
         }
+    }
+
+    #if os(macOS)
+    private let macSheetHeight: CGFloat = 800
+    #else
+    private let macSheetHeight: CGFloat = 560
+    #endif
+
+    /// 金额框：显示算式，点一下弹出计算器（不用系统键盘）
+    private var amountDisplay: some View {
+        let shown = CalcExpr.display(expr)
+        return Text(verbatim: shown.isEmpty ? "0" : shown)
+            .font(.system(size: 34, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(shown.isEmpty ? Color.secondary.opacity(0.6) : Color.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .contentShape(Rectangle())
+            .onTapGesture { openKeypad() }
+            #if os(macOS)
+            .focusable()
+            .focused($amountFocused)
+            .focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat]) { kp in
+                guard let k = CalcExpr.key(for: kp) else { return .ignored }
+                press(k)
+                return .handled
+            }
+            #endif
+            .accessibilityLabel(Text("金额"))
+            .accessibilityValue(Text(verbatim: shown))
+    }
+
+    private func openKeypad() {
+        #if os(macOS)
+        amountFocused = true
+        #else
+        textFocused = false
+        withAnimation(.easeOut(duration: 0.2)) { keypadShown = true }
+        #endif
+    }
+
+    /// 收起计算器：没按 = 的算式也直接变成结果
+    private func closeKeypad() {
+        commitExpr()
+        #if os(iOS)
+        withAnimation(.easeOut(duration: 0.2)) { keypadShown = false }
+        #endif
+    }
+
+    private func commitExpr() {
+        if CalcExpr.hasOperation(expr), let v = amount {
+            expr = CalcExpr.format(v)
+            justEvaluated = true
+        }
+    }
+
+    private func press(_ k: CalcExpr.Key) {
+        #if os(macOS)
+        amountFocused = true
+        #endif
+        if k == .equals {
+            commitExpr()
+            return
+        }
+        expr = CalcExpr.apply(k, to: expr, justEvaluated: justEvaluated)
+        justEvaluated = false
     }
 
     private func save() {
